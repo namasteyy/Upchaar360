@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Health plan{% endblock %}
+{% block content %}
+{% call page_header('Health plan', 'Link your corporate, insurance or membership plan to get discounts automatically.', 'fa-shield-heart') %}{% endcall %}
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0"><div class="card-body">
+        {% if me.health_plan %}
+            <h5>{{ me.health_plan.name }}</h5>
+            <p class="mb-1">Member ID: <strong>{{ me.plan_member_id }}</strong></p>
+            <p class="mb-2">{% if me.plan_verified %}<span class="badge bg-success">Verified</span> {{ me.health_plan.discount_percent|int }}% off {{ me.health_plan.covers.replace(',', ', ') }}{% else %}<span class="badge bg-warning text-dark">Pending verification</span>{% endif %}</p>
+            <form method="post">{{ csrf() }}<button name="action" value="remove" class="btn btn-sm btn-outline-danger">Remove plan</button></form>
+        {% else %}
+            <h5>Link a plan</h5>
+            <form method="post">{{ csrf() }}
+                <div class="mb-2"><input name="code" class="form-control" placeholder="Plan code (from your employer or insurer)" required></div>
+                <div class="mb-2"><input name="member_id" class="form-control" placeholder="Member / employee ID" required></div>
+                <button class="btn btn-primary rounded-pill">Link plan</button>
+            </form>
+        {% endif %}
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm border-0"><div class="card-header bg-white fw-semibold">Plans accepted at hospital+</div>
+        <ul class="list-group list-group-flush">
+            {% for p in plans %}<li class="list-group-item"><strong>{{ p.name }}</strong> <span class="badge bg-light text-dark border">{{ p.kind }}</span><div class="small text-muted">{{ p.discount_percent|int }}% off {{ p.covers.replace(',', ', ') }}{% if p.company_name %} · {{ p.company_name }}{% endif %}</div></li>{% endfor %}
+        </ul></div>
+    </div>
+</div>
+{% endblock %}

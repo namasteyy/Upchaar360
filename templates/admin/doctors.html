@@ -35,10 +35,15 @@
           {% for doctor in doctors %}
             <tr>
               <td>{{ loop.index }}</td>
-              <td class="fw-bold">Dr. {{ doctor.user.first_name }} {{ doctor.user.last_name }}</td>
+              <td class="fw-bold">Dr. {{ doctor.user.first_name }} {{ doctor.user.last_name }}
+                {% if doctor.is_verified %}<i class="fa-solid fa-circle-check text-primary" title="Licence verified"></i>{% endif %}
+                <div class="small text-muted fw-normal">Licence {{ doctor.license_number }}</div></td>
               <td><span class="badge bg-light text-dark border">{{ doctor.specialization or '—' }}</span></td>
               <td>{{ doctor.department.name if doctor.department else '—' }}</td>
               <td class="text-end">
+                <form method="post" action="{{ url_for('admin_tools.verify_doctor', doctor_id=doctor.id) }}" class="d-inline"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button class="btn btn-sm {{ 'btn-outline-secondary' if doctor.is_verified else 'btn-outline-success' }} rounded-pill px-3">{{ 'Unverify' if doctor.is_verified else 'Verify licence' }}</button>
+                </form>
                 <a href="{{ url_for('admin_edit_doctor', doctor_id=doctor.id) }}" class="btn btn-sm btn-primary rounded-pill px-3">Edit</a>
               </td>
             </tr>

@@ -11,5 +11,11 @@
             "src": "/(.*)",
             "dest": "app.py"
         }
+    ],
+    "crons": [
+        {
+            "path": "/tasks/reminders",
+            "schedule": "30 3 * * *"
+        }
     ]
 }

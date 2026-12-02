@@ -37,3 +37,10 @@ class Config:
     SQLALCHEMY_DATABASE_URI = database_url or 'sqlite:///hmdbms.sql'
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # Uploads (medical documents) are capped at 5 MB; allow a little overhead for the form
+    MAX_CONTENT_LENGTH = 6 * 1024 * 1024
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    SESSION_COOKIE_SECURE = _is_production()
+    REMEMBER_COOKIE_SECURE = _is_production()

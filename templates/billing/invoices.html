@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money %}
+{% block title %}Bills & Payments{% endblock %}
+{% block content %}
+{% call page_header('Bills & payments', 'All invoices for consultations, lab tests, medicines and admissions.', 'fa-file-invoice') %}{% endcall %}
+<form class="row g-2 mb-3" method="get">
+    {% if staff_view %}<div class="col-md-4"><input class="form-control" name="q" value="{{ request.args.get('q', '') }}" placeholder="Invoice number or patient ID"></div>{% endif %}
+    <div class="col-md-3">
+        <select name="status" class="form-select">
+            <option value="">All statuses</option>
+            {% for s in ['Unpaid', 'Paid', 'Refunded', 'Void'] %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Filter</button></div>
+</form>
+<div class="card shadow-sm border-0">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>Invoice</th><th>Date</th>{% if staff_view %}<th>Patient</th>{% else %}<th>For</th>{% endif %}<th>Type</th><th class="text-end">Total</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+            {% for inv in invoices %}
+            <tr>
+                <td class="fw-semibold">{{ inv.number }}</td>
+                <td>{{ inv.created_at.strftime('%d %b %Y') }}</td>
+                <td>{{ inv.patient.full_name }}{% if staff_view %} <small class="text-muted">#{{ inv.patient_id }}</small>{% endif %}</td>
+                <td class="text-capitalize">{{ inv.kind }}</td>
+                <td class="text-end">{{ money(inv.total) }}</td>
+                <td>{{ status_badge(inv.status) }}</td>
+                <td class="text-end"><a class="btn btn-sm {{ 'btn-primary' if inv.status == 'Unpaid' else 'btn-outline-secondary' }} rounded-pill" href="{{ url_for('billing.invoice_detail', invoice_id=inv.id) }}">{{ 'Pay' if inv.status == 'Unpaid' and not staff_view else 'View' }}</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-5">No invoices yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

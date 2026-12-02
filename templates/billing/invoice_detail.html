@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money, csrf %}
+{% block title %}Invoice {{ inv.number }}{% endblock %}
+{% block content %}
+{% call page_header('Invoice ' ~ inv.number, inv.created_at.strftime('%d %b %Y') ~ ' · ' ~ inv.patient.full_name, 'fa-file-invoice-dollar') %}
+    <a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('billing.invoice_download', invoice_id=inv.id) }}" target="_blank"><i class="fa-solid fa-file-pdf me-1"></i>Download PDF</a>
+    <a class="btn btn-outline-primary rounded-pill" href="{{ url_for('billing.invoices') }}">All bills</a>
+{% endcall %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="d-flex justify-content-between mb-3"><span class="text-capitalize text-muted">{{ inv.kind }} invoice</span>{{ status_badge(inv.status) }}</div>
+                <table class="table mb-0">
+                    <thead><tr><th>Item</th><th class="text-center">Qty</th><th class="text-end">Amount</th></tr></thead>
+                    <tbody>
+                    {% for i in inv.items %}<tr><td>{{ i.description }}</td><td class="text-center">{{ i.quantity }}</td><td class="text-end">{{ money(i.amount) }}</td></tr>{% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr><td colspan="2" class="text-end text-muted">Subtotal</td><td class="text-end">{{ money(inv.subtotal) }}</td></tr>
+                        {% if inv.discount %}<tr><td colspan="2" class="text-end text-success">Health plan discount</td><td class="text-end text-success">-{{ money(inv.discount) }}</td></tr>{% endif %}
+                        <tr><td colspan="2" class="text-end fw-bold">Total</td><td class="text-end fw-bold fs-5">{{ money(inv.total) }}</td></tr>
+                        {% if paid %}<tr><td colspan="2" class="text-end text-muted">Paid</td><td class="text-end">{{ money(paid) }}</td></tr>{% endif %}
+                    </tfoot>
+                </table>
+                {% if inv.appointment %}
+                <p class="small text-muted mt-3 mb-0"><i class="fa-solid fa-calendar me-1"></i>Appointment with {{ inv.appointment.doctor.full_name }} on {{ inv.appointment.appointment_date.strftime('%a %d %b') }} at {{ inv.appointment.appointment_time.strftime('%H:%M') }}{% if inv.appointment.is_online %} (video){% endif %}</p>
+                {% endif %}
+            </div>
+        </div>
+        {% if inv.payments %}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-header bg-white fw-semibold">Payment history</div>
+            <ul class="list-group list-group-flush">
+                {% for p in inv.payments %}<li class="list-group-item d-flex justify-content-between"><span>{{ p.created_at.strftime('%d %b %H:%M') }} · {{ p.provider }}</span><span>{{ money(p.amount) }} {{ status_badge(p.status) }}</span></li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+    <div class="col-lg-5">
+        {% if inv.status == 'Unpaid' %}
+        <div class="card shadow-sm border-0 bg-primary bg-opacity-10">
+            <div class="card-body">
+                <h5 class="text-primary"><i class="fa-solid fa-lock me-2"></i>Pay {{ money(inv.total) }}</h5>
+                {% if razorpay_enabled %}
+                <p class="small text-muted">UPI, cards, net-banking and wallets via Razorpay.</p>
+                <button id="rzpPay" class="btn btn-primary btn-lg w-100 rounded-pill">Pay online</button>
+                <form id="rzpVerify" method="post" action="{{ url_for('billing.razorpay_verify', invoice_id=inv.id) }}" class="d-none">
+                    {{ csrf() }}<input name="razorpay_order_id"><input name="razorpay_payment_id"><input name="razorpay_signature">
+                </form>
+                {% elif demo_enabled %}
+                <p class="small text-muted">Demo payment gateway (development mode). No real money is charged.</p>
+                <form method="post" action="{{ url_for('billing.pay_demo', invoice_id=inv.id) }}" class="d-grid gap-2">
+                    {{ csrf() }}
+                    <button name="outcome" value="success" class="btn btn-primary btn-lg rounded-pill">Pay now (demo)</button>
+                    <button name="outcome" value="fail" class="btn btn-link btn-sm text-muted">Simulate a failed payment</button>
+                </form>
+                {% else %}
+                <p class="mb-0">Online payment is not configured. Please pay at the hospital counter.</p>
+                {% endif %}
+                <hr>
+                <p class="small mb-0 text-muted"><i class="fa-solid fa-building me-1"></i>You can also pay by cash, card or UPI at the hospital.</p>
+            </div>
+        </div>
+        {% if is_staff %}
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-body">
+                <h6>Record payment at desk</h6>
+                <form method="post" action="{{ url_for('billing.pay_desk', invoice_id=inv.id) }}" class="d-flex gap-2">
+                    {{ csrf() }}
+                    <select name="method" class="form-select"><option value="cash">Cash</option><option value="card-desk">Card</option><option value="upi-desk">UPI (desk QR)</option></select>
+                    <button class="btn btn-success">Mark paid</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        {% elif inv.status == 'Paid' %}
+        <div class="alert alert-success"><i class="fa-solid fa-circle-check me-2"></i>Paid on {{ inv.paid_at.strftime('%d %b %Y %H:%M') if inv.paid_at else '-' }}.</div>
+        {% if current_user.has_role('Admin') %}
+        <form method="post" action="{{ url_for('billing.refund', invoice_id=inv.id) }}" onsubmit="return confirm('Refund this invoice in full?');">{{ csrf() }}<button class="btn btn-outline-danger btn-sm">Refund in full</button></form>
+        {% endif %}
+        {% else %}
+        <div class="alert alert-secondary">This invoice is {{ inv.status|lower }}.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if razorpay_enabled and inv.status == 'Unpaid' %}
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script>
+document.getElementById('rzpPay').addEventListener('click', async function () {
+    this.disabled = true;
+    const res = await fetch('{{ url_for('billing.razorpay_order', invoice_id=inv.id) }}', {
+        method: 'POST', headers: {'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content}
+    });
+    const data = await res.json();
+    if (!res.ok) { alert(data.error || 'Payment could not be started'); this.disabled = false; return; }
+    const form = document.getElementById('rzpVerify');
+    new Razorpay({
+        key: '{{ razorpay_key }}', amount: data.amount, currency: data.currency, order_id: data.order_id,
+        name: 'hospital+', description: 'Invoice {{ inv.number }}',
+        prefill: {name: '{{ inv.patient.full_name }}', contact: '{{ inv.patient.user.phone or '' }}'},
+        theme: {color: '#2563eb'},
+        handler: function (r) {
+            form.razorpay_order_id.value = r.razorpay_order_id;
+            form.razorpay_payment_id.value = r.razorpay_payment_id;
+            form.razorpay_signature.value = r.razorpay_signature;
+            form.submit();
+        },
+        modal: {ondismiss: () => { document.getElementById('rzpPay').disabled = false; }}
+    }).open();
+});
+</script>
+{% endif %}
+{% endblock %}

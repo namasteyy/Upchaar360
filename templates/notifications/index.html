@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+{% call page_header('Notifications', None, 'fa-bell') %}
+<form method="post" action="{{ url_for('notifications.read_all') }}">{{ csrf() }}<button class="btn btn-outline-secondary rounded-pill btn-sm">Mark all as read</button></form>
+{% endcall %}
+<div class="card shadow-sm border-0">
+    <div class="list-group list-group-flush">
+        {% for n in notifications %}
+        <a href="{{ url_for('notifications.open_notification', notification_id=n.id) }}" class="list-group-item list-group-item-action px-4 py-3 {% if not n.is_read %}bg-primary bg-opacity-10{% endif %}">
+            <div class="d-flex justify-content-between">
+                <strong>{% if not n.is_read %}<i class="fa-solid fa-circle text-primary me-2" style="font-size:.5rem;vertical-align:middle"></i>{% endif %}{{ n.title }}</strong>
+                <small class="text-muted">{{ n.created_at.strftime('%d %b %H:%M') }}</small>
+            </div>
+            {% if n.body %}<div class="small text-muted mt-1">{{ n.body }}</div>{% endif %}
+        </a>
+        {% else %}
+        <div class="text-center text-muted py-5">You're all caught up.</div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

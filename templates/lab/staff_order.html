@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, csrf %}
+{% block title %}Lab order #{{ order.id }}{% endblock %}
+{% block content %}
+{% call page_header('Lab order #' ~ order.id, order.test.name ~ ' · ' ~ order.patient.full_name, 'fa-vial') %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('lab.staff_orders') }}">Back to worklist</a>
+{% endcall %}
+<div class="row g-4">
+    <div class="col-lg-5"><div class="card shadow-sm border-0"><div class="card-body">
+        <p class="mb-1"><strong>Status:</strong> {{ status_badge(order.status) }}</p>
+        <p class="mb-1"><strong>Sample:</strong> {{ order.test.sample_type }}</p>
+        <p class="mb-1"><strong>Patient:</strong> {{ order.patient.full_name }} (ID {{ order.patient_id }}){% if order.patient.gender %}, {{ order.patient.gender }}{% endif %}</p>
+        <p class="mb-1"><strong>Ordered by:</strong> {{ order.ordered_by.full_name if order.ordered_by else 'Patient (self)' }}</p>
+        {% if order.home_collection %}<p class="mb-1"><strong>Home collection:</strong> {{ order.scheduled_date.strftime('%d %b %Y') if order.scheduled_date }} · {{ order.collection_address }}</p>{% endif %}
+        <p class="mb-3"><strong>Payment:</strong> {% if order.invoice %}{{ status_badge(order.invoice.status) }} <a href="{{ url_for('billing.invoice_detail', invoice_id=order.invoice_id) }}">{{ order.invoice.number }}</a>{% endif %}</p>
+        <div class="progress mb-3" style="height:6px"><div class="progress-bar" style="width: {{ ((flow.index(order.status) + 1) / flow|length * 100) if order.status in flow else 0 }}%"></div></div>
+        <form method="post" class="d-flex gap-2">{{ csrf() }}
+            {% if order.status in ['Ordered', 'Sample Collected'] %}<button name="action" value="advance" class="btn btn-primary btn-sm">Mark "{{ flow[flow.index(order.status) + 1] }}"</button>{% endif %}
+            {% if order.status not in ['Completed', 'Cancelled'] %}<button name="action" value="cancel" class="btn btn-outline-danger btn-sm" onclick="return confirm('Cancel this order?')">Cancel</button>{% endif %}
+        </form>
+    </div></div></div>
+    <div class="col-lg-7"><div class="card shadow-sm border-0"><div class="card-body">
+        {% if order.status == 'Completed' %}
+            <h5>Result {{ status_badge(order.result_flag or 'Normal') }}</h5>
+            <p style="white-space: pre-wrap">{{ order.result_text or '' }}</p>
+            {% if order.report %}<a href="{{ url_for('records.download', record_id=order.report_record_id) }}" target="_blank" class="btn btn-outline-primary btn-sm">View report file</a>{% endif %}
+        {% elif order.status in ['Sample Collected', 'Processing'] %}
+            <h5>Enter result</h5>
+            <form method="post" enctype="multipart/form-data">{{ csrf() }}
+                <div class="mb-2"><label class="form-label">Flag</label><select name="result_flag" class="form-select"><option>Normal</option><option>Abnormal</option><option>Critical</option></select></div>
+                <div class="mb-2"><label class="form-label">Result / findings</label><textarea name="result_text" rows="5" class="form-control" placeholder="e.g. Hb 13.2 g/dL (13-17)"></textarea></div>
+                <div class="mb-3"><label class="form-label">Report file (PDF/image, optional)</label><input type="file" name="report" class="form-control" accept=".pdf,.png,.jpg,.jpeg"></div>
+                <button name="action" value="result" class="btn btn-success">Release result to patient</button>
+                <p class="small text-muted mt-2 mb-0">Critical results page the ordering doctor immediately.</p>
+            </form>
+        {% else %}
+            <p class="text-muted mb-0">Results can be entered once the sample is collected.</p>
+        {% endif %}
+    </div></div></div>
+</div>
+{% endblock %}

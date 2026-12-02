@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge %}
+{% block title %}Lab orders{% endblock %}
+{% block content %}
+{% call page_header('Laboratory worklist', None, 'fa-flask-vial') %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('lab.manage_catalog') }}">Test catalogue</a>
+{% endcall %}
+<ul class="nav nav-pills mb-3">
+    {% for s in ['open', 'Completed', 'Cancelled', ''] %}<li class="nav-item"><a class="nav-link {% if status == s %}active{% endif %}" href="?status={{ s }}">{{ {'open': 'Open', '': 'All'}.get(s, s) }}</a></li>{% endfor %}
+</ul>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>#</th><th>Ordered</th><th>Patient</th><th>Test</th><th>Collection</th><th>By</th><th>Paid</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{% for o in orders %}
+<tr>
+<td>{{ o.id }}</td><td>{{ o.created_at.strftime('%d %b %H:%M') }}</td><td>{{ o.patient.full_name }}</td><td>{{ o.test.name }}</td>
+<td>{% if o.home_collection %}<i class="fa-solid fa-house me-1"></i>{{ o.scheduled_date.strftime('%d %b') if o.scheduled_date }}{% else %}Lab{% endif %}</td>
+<td>{{ o.ordered_by.full_name if o.ordered_by else 'Self' }}</td>
+<td>{{ status_badge(o.invoice.status) if o.invoice }}</td>
+<td>{{ status_badge(o.status) }}{% if o.result_flag == 'Critical' %} {{ status_badge('Critical') }}{% endif %}</td>
+<td><a class="btn btn-sm btn-outline-primary rounded-pill" href="{{ url_for('lab.staff_order', order_id=o.id) }}">Open</a></td>
+</tr>
+{% else %}<tr><td colspan="9" class="text-center text-muted py-5">No orders.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

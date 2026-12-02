@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, money, csrf %}
+{% block title %}Test catalogue{% endblock %}
+{% block content %}
+{% call page_header('Test catalogue', 'Prices and turnaround times shown to patients.', 'fa-list') %}{% endcall %}
+<div class="card shadow-sm border-0 mb-4"><div class="card-body">
+<h6>Add a test</h6>
+<form method="post" class="row g-2">{{ csrf() }}
+    <div class="col-md-2"><input name="code" class="form-control" placeholder="Code" required></div>
+    <div class="col-md-3"><input name="name" class="form-control" placeholder="Name" required></div>
+    <div class="col-md-2"><input name="category" class="form-control" placeholder="Category"></div>
+    <div class="col-md-1"><input name="sample_type" class="form-control" placeholder="Sample"></div>
+    <div class="col-md-1"><input name="price" type="number" step="0.01" class="form-control" placeholder="Price"></div>
+    <div class="col-md-1"><input name="turnaround_hours" type="number" class="form-control" placeholder="TAT h"></div>
+    <div class="col-md-1 form-check pt-2"><input class="form-check-input" type="checkbox" name="home_collection" checked> <small>Home</small><input type="hidden" name="is_active" value="1"></div>
+    <div class="col-md-1 d-grid"><button class="btn btn-primary">Add</button></div>
+</form></div></div>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+<thead class="table-light"><tr><th>Code</th><th>Name</th><th>Category</th><th>Sample</th><th>Price</th><th>TAT</th><th>Home</th><th>Active</th><th></th></tr></thead>
+<tbody>
+{% for t in tests %}
+{% set f = 'test' ~ t.id %}
+<tr>
+<td><input form="{{ f }}" name="code" value="{{ t.code }}" class="form-control form-control-sm" style="width:90px"></td>
+<td><input form="{{ f }}" name="name" value="{{ t.name }}" class="form-control form-control-sm"></td>
+<td><input form="{{ f }}" name="category" value="{{ t.category or '' }}" class="form-control form-control-sm"></td>
+<td><input form="{{ f }}" name="sample_type" value="{{ t.sample_type or '' }}" class="form-control form-control-sm" style="width:90px"></td>
+<td><input form="{{ f }}" name="price" type="number" step="0.01" value="{{ t.price }}" class="form-control form-control-sm" style="width:90px"></td>
+<td><input form="{{ f }}" name="turnaround_hours" type="number" value="{{ t.turnaround_hours }}" class="form-control form-control-sm" style="width:70px"></td>
+<td><input form="{{ f }}" type="checkbox" class="form-check-input" name="home_collection" {% if t.home_collection %}checked{% endif %}></td>
+<td><input form="{{ f }}" type="checkbox" class="form-check-input" name="is_active" {% if t.is_active %}checked{% endif %}></td>
+<td><form id="{{ f }}" method="post">{{ csrf() }}<input type="hidden" name="test_id" value="{{ t.id }}"><button class="btn btn-sm btn-outline-primary">Save</button></form></td>
+</tr>
+{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

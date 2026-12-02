@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, money, csrf %}
+{% block title %}Pharmacy inventory{% endblock %}
+{% block content %}
+{% call page_header('Inventory', 'Medicine master used for prescriptions and orders.', 'fa-boxes-stacked') %}{% endcall %}
+<div class="card shadow-sm border-0 mb-4"><div class="card-body">
+<h6>Add medicine</h6>
+<form method="post" class="row g-2">{{ csrf() }}<input type="hidden" name="is_active" value="1">
+    <div class="col-md-3"><input name="name" class="form-control" placeholder="Name (e.g. Paracetamol 650)" required></div>
+    <div class="col-md-2"><input name="generic_name" class="form-control" placeholder="Generic" required></div>
+    <div class="col-md-1"><input name="form" class="form-control" placeholder="Form"></div>
+    <div class="col-md-1"><input name="strength" class="form-control" placeholder="Strength"></div>
+    <div class="col-md-1"><input name="price" type="number" step="0.01" class="form-control" placeholder="Price"></div>
+    <div class="col-md-1"><input name="stock" type="number" class="form-control" placeholder="Stock"></div>
+    <div class="col-md-2"><input name="reorder_level" type="number" class="form-control" placeholder="Reorder level"></div>
+    <div class="col-md-1 d-grid"><button class="btn btn-primary">Add</button></div>
+</form></div></div>
+<form class="row g-2 mb-3" method="get"><div class="col-md-4"><input name="q" value="{{ q }}" class="form-control" placeholder="Search"></div><div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Search</button></div></form>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+<thead class="table-light"><tr><th>Medicine</th><th>Generic</th><th>Price</th><th>Stock</th><th>Reorder at</th><th>Restock</th></tr></thead>
+<tbody>
+{% for d in drugs %}
+<tr class="{{ 'table-warning' if d.is_low_stock }}{{ ' text-muted' if not d.is_active }}">
+<td><strong>{{ d.name }}</strong> <small class="text-muted">{{ d.form or '' }} {{ d.strength or '' }}</small>{% if not d.is_active %} <span class="badge bg-secondary">inactive</span>{% endif %}</td>
+<td>{{ d.generic_name }}</td><td>{{ money(d.price) }}</td><td class="fw-bold">{{ d.stock }}</td><td>{{ d.reorder_level }}</td>
+<td><form method="post" class="d-flex gap-1">{{ csrf() }}<input type="hidden" name="drug_id" value="{{ d.id }}"><input type="number" min="1" name="quantity" class="form-control form-control-sm" style="width:90px" placeholder="Qty"><button name="action" value="restock" class="btn btn-sm btn-outline-success">Add</button></form></td>
+</tr>
+{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

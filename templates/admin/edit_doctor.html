@@ -6,7 +6,7 @@
   <div class="container mt-4">
     <h2>Edit Doctor</h2>
 
-    <form method="post">
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="mb-3">
         <label class="form-label">Specialization</label>
         <input type="text" name="specialization" class="form-control" value="{{ doctor.specialization }}">
@@ -22,6 +22,10 @@
       <div class="mb-3">
         <label class="form-label">Consultation Fee</label>
         <input type="text" name="consultation_fee" class="form-control" value="{{ doctor.consultation_fee or '' }}">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Languages spoken</label>
+        <input type="text" name="languages" class="form-control" value="{{ doctor.languages or '' }}" placeholder="English, Hindi, Tamil">
       </div>
       <div class="mb-3">
         <label class="form-label">Bio</label>

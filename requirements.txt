@@ -7,3 +7,4 @@ email-validator==2.1.0
 bootstrap-flask==2.3.3
 gunicorn==21.2.0
 psycopg2-binary
+fpdf2==2.8.4

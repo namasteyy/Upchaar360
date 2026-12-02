@@ -649,9 +649,24 @@ flowchart LR
 | 11 | No automated tests | repo | Regressions | pytest suite for booking, transitions, permissions |
 | 12 | Compiled `__pycache__`, `.DS_Store`, and a SQL dump in `instance/` are committed | repo root | Noise; possible data leakage | `.gitignore` them and remove from git |
 
-> **Update:** items 1–6 and 12 are fixed, and item 11 is started with `tests/test_security_fixes.py`. Item 6 is fixed by blocking deletion of anyone with appointments or medical records (they must be deactivated instead). Items 7–10 remain.
+> **Update:** items 1–8, 11 and 12 are fixed (tests in `tests/`). Item 6 is fixed by blocking deletion of anyone with appointments or medical records (they must be deactivated instead). Items 9–10 remain.
 
-### 15.3 Phased Roadmap
+### 15.3 What has been built since (December 2026)
+
+Most of phases 2-4 below are now implemented in this repo as Flask blueprints under `modules/` with shared logic in `services/`:
+
+| Area | Implemented |
+|---|---|
+| Patient experience | Online payments (Razorpay + local demo gateway), desk payments, refunds, PDF invoices; email/SMS/in-app notifications and daily reminders; video consultations; family profiles; password reset; symptom/language/fee/rating search; reviews; health plans with verified discounts; PWA |
+| Clinical | Vitals, structured e-prescriptions with drug master, allergy and interaction checks, signed PDF prescriptions with public verification, lab orders from the consultation |
+| Diagnostics | Test catalogue, patient self-booking with home collection, lab worklist, result release with report upload, critical-value alerts |
+| Pharmacy | Order from prescription, dispensing workflow with stock reservation, inventory and low-stock alerts |
+| Operations | Receptionist, Pharmacist and Lab Technician roles; check-in and queue tokens; walk-ins; queue display; IPD bed board, admit, transfer, discharge with billing; weekly schedule templates and leave |
+| Governance | Audit log (item 7) with a patient-facing access log; care-relationship access rule for doctors; CSRF on all forms; analytics dashboard |
+
+Still open: Alembic migrations (a column-adding upgrade in `bootstrap.py` covers additive changes for now), timezone-aware timestamps, OTP login, multi-branch tenancy, FHIR/ABDM integration, insurer claim submission, multi-language UI, native mobile apps and the DR/observability items in sections 10-11.
+
+### 15.4 Phased Roadmap
 
 | Phase | Duration | Scope | Outcome |
 |---|---|---|---|

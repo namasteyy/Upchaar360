@@ -4,7 +4,7 @@
 {% block content %}
 <div class="container mt-4">
   <h2>Add New Doctor</h2>
-  <form method="POST" id="addDoctorForm" novalidate>
+  <form method="POST" id="addDoctorForm" novalidate><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="mb-3">
       <label>Email</label>
       <input type="email" class="form-control" name="email" required>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Verify prescription{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-6"><div class="card shadow-sm border-0 text-center"><div class="card-body p-5">
+{% if valid %}
+<i class="fa-solid fa-circle-check fa-3x text-success mb-3"></i>
+<h4>Genuine prescription</h4>
+<p class="mb-1">Issued by <strong>{{ t.appointment.doctor.full_name }}</strong> (Licence {{ t.appointment.doctor.license_number }})</p>
+<p class="text-muted">Visit date {{ t.appointment.appointment_date.strftime('%d %b %Y') }}</p>
+{% else %}
+<i class="fa-solid fa-circle-xmark fa-3x text-danger mb-3"></i>
+<h4>Not verified</h4><p class="text-muted">This prescription could not be verified. Contact the hospital.</p>
+{% endif %}
+</div></div></div></div>
+{% endblock %}

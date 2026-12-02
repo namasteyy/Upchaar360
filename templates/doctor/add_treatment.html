@@ -1,45 +1,89 @@
 {% extends 'base.html' %}
-{% block title %}Add Treatment{% endblock %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Treatment{% endblock %}
 {% block content %}
-<div class="container mt-4">
-  <h2>Add Treatment for Appointment #{{ appointment.id }}</h2>
-  <p>Patient: {{ appointment.patient.user.first_name }} {{ appointment.patient.user.last_name }}</p>
-  <form method="post">
-    
-    <div class="mb-3">
-      <label class="form-label">Diagnosis</label>
-      <textarea name="diagnosis" class="form-control" rows="3">{{ appointment.treatment.diagnosis if appointment.treatment }}</textarea>
-    </div>
-    <div class="mb-3">
-      <label class="form-label">Prescription</label>
-      <textarea name="prescription" class="form-control" rows="2">{{ appointment.treatment.prescription if appointment.treatment }}</textarea>
-    </div>
-    <div class="mb-3">
-      <label class="form-label">Medicines</label>
-      <textarea name="medicines" class="form-control" rows="2">{{ appointment.treatment.medicines if appointment.treatment }}</textarea>
-    </div>
-    <div class="mb-3">
-      <label class="form-label">Notes</label>
-      <textarea name="notes" class="form-control" rows="2">{{ appointment.treatment.notes if appointment.treatment }}</textarea>
-    </div>
-    <div class="mb-3 form-check">
-      <input type="checkbox" name="follow_up_required" class="form-check-input" id="followUp" {% if appointment.treatment and appointment.treatment.follow_up_required %}checked{% endif %}>
-      <label class="form-check-label" for="followUp">Follow-up required</label>
-    </div>
-    <div class="mb-3">
-      <label class="form-label">Follow-up Date</label>
-      <input type="date" name="follow_up_date" class="form-control" value="{{ appointment.treatment.follow_up_date if appointment.treatment and appointment.treatment.follow_up_date }}">
-    </div>
-    <button class="btn btn-primary">Save Treatment</button>
-  </form>
+{% set p = appointment.patient %}
+{% set t = appointment.treatment %}
+{% macro val(name, current) -%}{{ posted.get(name, '') if posted else (current if current is not none else '') }}{%- endmacro %}
+{% call page_header('Consultation', p.full_name ~ ' · ' ~ appointment.appointment_date.strftime('%d %b %Y') ~ ' ' ~ appointment.appointment_time.strftime('%H:%M'), 'fa-stethoscope') %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('doctor_view_patient_history', patient_id=p.id) }}" target="_blank">Full history</a>
+{% endcall %}
+{% if p.allergies %}<div class="alert alert-danger py-2"><i class="fa-solid fa-triangle-exclamation me-2"></i><strong>Allergies:</strong> {{ p.allergies }}</div>{% endif %}
+{% if warnings %}
+<div class="alert alert-warning"><h6 class="alert-heading mb-2"><i class="fa-solid fa-shield-halved me-2"></i>Safety check</h6><ul class="mb-0">{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>
+{% endif %}
+<form method="post" id="treatForm">{{ csrf() }}
+<div class="row g-4">
+<div class="col-lg-8">
+    <div class="card shadow-sm border-0 mb-4"><div class="card-body">
+        <h6>Vitals</h6>
+        <div class="row g-2">
+            <div class="col-6 col-md-2"><label class="form-label small">BP sys</label><input type="number" name="bp_systolic" class="form-control form-control-sm" value="{{ val('bp_systolic', t.bp_systolic if t) }}"></div>
+            <div class="col-6 col-md-2"><label class="form-label small">BP dia</label><input type="number" name="bp_diastolic" class="form-control form-control-sm" value="{{ val('bp_diastolic', t.bp_diastolic if t) }}"></div>
+            <div class="col-6 col-md-2"><label class="form-label small">Pulse</label><input type="number" name="pulse" class="form-control form-control-sm" value="{{ val('pulse', t.pulse if t) }}"></div>
+            <div class="col-6 col-md-2"><label class="form-label small">Temp °C</label><input type="number" step="0.1" name="temperature" class="form-control form-control-sm" value="{{ val('temperature', t.temperature if t) }}"></div>
+            <div class="col-6 col-md-2"><label class="form-label small">SpO2 %</label><input type="number" name="spo2" class="form-control form-control-sm" value="{{ val('spo2', t.spo2 if t) }}"></div>
+            <div class="col-6 col-md-2"><label class="form-label small">Weight kg</label><input type="number" step="0.1" name="weight" class="form-control form-control-sm" value="{{ val('weight', t.weight if t) }}"></div>
+        </div>
+    </div></div>
+    <div class="card shadow-sm border-0 mb-4"><div class="card-body">
+        <div class="mb-3"><label class="form-label">Diagnosis</label><textarea name="diagnosis" class="form-control" rows="2" required minlength="5">{{ val('diagnosis', t.diagnosis if t) }}</textarea></div>
+        <label class="form-label">Prescription</label>
+        <datalist id="drugList">{% for d in drugs %}<option value="{{ d.name }}">{{ d.generic_name }} {{ d.strength or '' }}</option>{% endfor %}</datalist>
+        <div class="table-responsive"><table class="table table-sm align-middle" id="rxTable">
+            <thead><tr><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Days</th><th>Qty</th><th>Instructions</th><th></th></tr></thead>
+            <tbody>
+            {% for r in (rows or [{}]) %}
+            <tr>
+                <td><input name="drug_name[]" list="drugList" class="form-control form-control-sm" value="{{ r.drug_name or '' }}" placeholder="Start typing" style="min-width:190px"></td>
+                <td><input name="dosage[]" class="form-control form-control-sm" value="{{ r.dosage or '' }}" placeholder="500 mg" style="width:90px"></td>
+                <td><input name="frequency[]" class="form-control form-control-sm" value="{{ r.frequency or '' }}" placeholder="1-0-1" style="width:80px"></td>
+                <td><input name="duration_days[]" type="number" min="0" class="form-control form-control-sm" value="{{ r.duration_days or '' }}" style="width:70px"></td>
+                <td><input name="quantity[]" type="number" min="0" class="form-control form-control-sm" value="{{ r.quantity or '' }}" style="width:70px"></td>
+                <td><input name="instructions[]" class="form-control form-control-sm" value="{{ r.instructions or '' }}" placeholder="after food"></td>
+                <td><button type="button" class="btn btn-sm btn-link text-danger rx-remove" aria-label="Remove">&times;</button></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="rxAdd"><i class="fa-solid fa-plus me-1"></i>Add medicine</button>
+        <div class="row g-3 mt-2">
+            <div class="col-md-6"><label class="form-label">Prescription notes</label><textarea name="prescription" class="form-control" rows="2">{{ val('prescription', t.prescription if t) }}</textarea></div>
+            <div class="col-md-6"><label class="form-label">Other medicines (free text)</label><textarea name="medicines" class="form-control" rows="2">{{ val('medicines', t.medicines if t) }}</textarea></div>
+            <div class="col-12"><label class="form-label">Advice / notes</label><textarea name="notes" class="form-control" rows="2">{{ val('notes', t.notes if t) }}</textarea></div>
+        </div>
+    </div></div>
 </div>
+<div class="col-lg-4">
+    <div class="card shadow-sm border-0 mb-4"><div class="card-body">
+        <h6>Order lab tests</h6>
+        <div style="max-height:220px;overflow:auto">
+        {% set chosen = posted.getlist('lab_tests') if posted else [] %}
+        {% for lt in lab_tests %}<div class="form-check small"><input class="form-check-input" type="checkbox" name="lab_tests" value="{{ lt.id }}" id="lt{{ lt.id }}" {% if lt.id|string in chosen %}checked{% endif %}><label class="form-check-label" for="lt{{ lt.id }}">{{ lt.name }}</label></div>{% endfor %}
+        </div>
+    </div></div>
+    <div class="card shadow-sm border-0 mb-4"><div class="card-body">
+        <div class="form-check mb-2"><input type="checkbox" name="follow_up_required" class="form-check-input" id="followUp" {% if (posted and posted.get('follow_up_required')) or (not posted and t and t.follow_up_required) %}checked{% endif %}><label class="form-check-label" for="followUp">Follow-up required</label></div>
+        <input type="date" name="follow_up_date" class="form-control" value="{{ val('follow_up_date', t.follow_up_date if t) }}">
+    </div></div>
+    {% if warnings %}<div class="form-check mb-3"><input type="checkbox" class="form-check-input" name="override_warnings" id="ovr"><label class="form-check-label text-danger" for="ovr">I have reviewed the warnings</label></div>{% endif %}
+    <button class="btn btn-primary btn-lg w-100 rounded-pill">Save &amp; complete visit</button>
+</div>
+</div>
+</form>
 {% endblock %}
-
 {% block scripts %}
 <script>
-document.querySelector('form').addEventListener('submit', function(e){
-  const diag = this.querySelector('textarea[name="diagnosis"]').value.trim();
-  if (!diag || diag.length < 5){ e.preventDefault(); alert('Diagnosis is required (min 5 chars).'); }
+const tbody = document.querySelector('#rxTable tbody');
+document.getElementById('rxAdd').addEventListener('click', () => {
+  const row = tbody.rows[0].cloneNode(true);
+  row.querySelectorAll('input').forEach(i => i.value = '');
+  tbody.appendChild(row);
+});
+tbody.addEventListener('click', (e) => {
+  if (!e.target.classList.contains('rx-remove')) return;
+  const row = e.target.closest('tr');
+  if (tbody.rows.length > 1) row.remove(); else row.querySelectorAll('input').forEach(i => i.value = '');
 });
 </script>
 {% endblock %}

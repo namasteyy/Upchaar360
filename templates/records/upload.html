@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Upload document{% endblock %}
+{% block content %}
+{% call page_header('Upload a document', 'For ' ~ patient.full_name ~ '. PDF, PNG or JPG up to 5 MB.', 'fa-file-arrow-up') %}{% endcall %}
+<div class="row"><div class="col-lg-6">
+<div class="card shadow-sm border-0"><div class="card-body">
+<form method="post" enctype="multipart/form-data">
+    {{ csrf() }}
+    <div class="mb-3"><label class="form-label">Type</label>
+        <select name="record_type" class="form-select">{% for t in record_types %}<option>{{ t }}</option>{% endfor %}</select></div>
+    <div class="mb-3"><label class="form-label">Title</label><input name="title" class="form-control" required maxlength="200" placeholder="e.g. Blood test March 2026"></div>
+    <div class="mb-3"><label class="form-label">Date of report</label><input type="date" name="recorded_date" class="form-control"></div>
+    <div class="mb-3"><label class="form-label">Notes (optional)</label><textarea name="description" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">File</label><input type="file" name="file" class="form-control" accept=".pdf,.png,.jpg,.jpeg" required></div>
+    <button class="btn btn-primary rounded-pill px-4">Upload</button>
+</form>
+</div></div></div></div>
+{% endblock %}

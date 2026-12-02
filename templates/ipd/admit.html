@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, money, csrf %}
+{% block title %}Admit patient{% endblock %}
+{% block content %}
+{% call page_header('Admit a patient', None, 'fa-bed-pulse') %}{% endcall %}
+<form method="get" class="row g-2 mb-3"><div class="col-md-6"><input name="q" value="{{ q }}" class="form-control" placeholder="Find patient by name, phone or email"></div><div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Search</button></div></form>
+{% if matches %}
+<form method="post">{{ csrf() }}
+<div class="row g-4">
+<div class="col-lg-6"><div class="card shadow-sm border-0"><div class="card-body">
+    <h6>Patient</h6>
+    <div class="list-group">{% for p in matches %}<label class="list-group-item"><input class="form-check-input me-2" type="radio" name="patient_id" value="{{ p.id }}" required>{{ p.full_name }} <small class="text-muted">· ID {{ p.id }} · {{ p.user.phone or '' }}</small></label>{% endfor %}</div>
+</div></div></div>
+<div class="col-lg-6"><div class="card shadow-sm border-0"><div class="card-body">
+    <div class="mb-2"><label class="form-label">Consultant</label><select name="doctor_id" class="form-select" required>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }} - {{ d.specialization }}</option>{% endfor %}</select></div>
+    <div class="mb-2"><label class="form-label">Bed</label><select name="bed_id" class="form-select" required>{% for b in beds %}<option value="{{ b.id }}">{{ b.ward.name }} - {{ b.number }} ({{ money(b.ward.daily_rate) }}/day)</option>{% else %}<option value="">No beds available</option>{% endfor %}</select></div>
+    <div class="mb-3"><label class="form-label">Reason for admission</label><textarea name="reason" class="form-control" rows="3"></textarea></div>
+    <button class="btn btn-primary rounded-pill w-100" {% if not beds %}disabled{% endif %}>Admit</button>
+</div></div></div>
+</div>
+</form>
+{% elif q %}<p class="text-muted">No patients found. Register them at the front desk first.</p>{% endif %}
+{% endblock %}

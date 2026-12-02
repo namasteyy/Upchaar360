@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money, csrf %}
+{% block title %}Bed board{% endblock %}
+{% block content %}
+{% call page_header('Bed board', occupied ~ ' of ' ~ total ~ ' beds occupied', 'fa-bed') %}
+{% if not current_user.has_role('Doctor') or current_user.has_role('Admin') %}<a class="btn btn-primary rounded-pill" href="{{ url_for('ipd.admit') }}">Admit patient</a>{% endif %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('ipd.admissions') }}">Admissions</a>
+{% endcall %}
+{% for w in wards %}
+<div class="card shadow-sm border-0 mb-4"><div class="card-header bg-white d-flex justify-content-between"><strong>{{ w.name }}</strong><span class="text-muted small">{{ w.ward_type }} · {{ money(w.daily_rate) }}/day</span></div>
+<div class="card-body"><div class="row g-3">
+{% for b in w.beds %}
+{% set adm = active.get(b.id) %}
+<div class="col-6 col-md-3 col-xl-2"><div class="border rounded p-2 h-100 {{ 'border-danger bg-danger bg-opacity-10' if b.status == 'Occupied' else ('border-success' if b.status == 'Available' else 'border-warning bg-warning bg-opacity-10') }}">
+    <div class="d-flex justify-content-between"><strong>{{ b.number }}</strong></div>
+    <div class="small">{{ status_badge(b.status) }}</div>
+    {% if adm %}<a class="small d-block mt-1" href="{{ url_for('ipd.admission_detail', admission_id=adm.id) }}">{{ adm.patient.full_name }}</a>
+    {% elif not current_user.has_role('Doctor') or current_user.has_role('Admin') %}
+    <form method="post" action="{{ url_for('ipd.bed_status', bed_id=b.id) }}" class="mt-1">{{ csrf() }}
+        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">{% for s in ['Available', 'Cleaning', 'Maintenance'] %}<option {% if b.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    </form>{% endif %}
+</div></div>
+{% endfor %}
+</div></div></div>
+{% endfor %}
+{% endblock %}

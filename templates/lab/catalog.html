@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money, csrf %}
+{% block title %}Book lab tests{% endblock %}
+{% block content %}
+{% call page_header('Lab tests', 'Book tests at the hospital lab or with home sample collection.', 'fa-flask') %}{% endcall %}
+<form class="row g-2 mb-4" method="get"><div class="col-md-6"><input class="form-control" name="q" value="{{ q }}" placeholder="Search tests, e.g. thyroid, CBC, diabetes"></div><div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Search</button></div></form>
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="row g-3">
+        {% for t in tests %}
+        <div class="col-md-6"><div class="card shadow-sm border-0 h-100"><div class="card-body d-flex flex-column">
+            <div class="d-flex justify-content-between"><h6 class="fw-bold mb-1">{{ t.name }}</h6><span class="fw-bold text-primary">{{ money(t.price) }}</span></div>
+            <small class="text-muted">{{ t.category }} · {{ t.sample_type }} · results in ~{{ t.turnaround_hours }} h</small>
+            <form method="post" class="mt-3 mt-auto pt-2">{{ csrf() }}
+                <input type="hidden" name="test_id" value="{{ t.id }}">
+                <div class="row g-2">
+                    <div class="col-6"><select name="patient_id" class="form-select form-select-sm">{% for f in family %}<option value="{{ f.id }}">{{ f.user.first_name }}{% if f.relation %} ({{ f.relation }}){% endif %}</option>{% endfor %}</select></div>
+                    <div class="col-6"><input type="date" name="scheduled_date" class="form-control form-control-sm" min="{{ today }}" value="{{ today }}"></div>
+                    {% if t.home_collection %}
+                    <div class="col-12"><div class="form-check small"><input class="form-check-input" type="checkbox" name="home_collection" id="hc{{ t.id }}" onchange="this.closest('form').querySelector('.addr').classList.toggle('d-none', !this.checked)"><label class="form-check-label" for="hc{{ t.id }}">Home sample collection (+&#8377;100)</label></div></div>
+                    <div class="col-12 addr d-none"><input name="address" class="form-control form-control-sm" placeholder="Collection address"></div>
+                    {% endif %}
+                    <div class="col-12 d-grid"><button class="btn btn-sm btn-primary rounded-pill">Book test</button></div>
+                </div>
+            </form>
+        </div></div></div>
+        {% else %}<p class="text-muted">No tests found.</p>{% endfor %}
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0"><div class="card-header bg-white fw-semibold">My lab orders</div>
+        <ul class="list-group list-group-flush">
+            {% for o in orders %}
+            <li class="list-group-item">
+                <div class="d-flex justify-content-between"><strong class="small">{{ o.test.name }}</strong>{{ status_badge(o.status) }}</div>
+                <small class="text-muted">{{ o.patient.user.first_name }} · {{ o.created_at.strftime('%d %b') }}{% if o.home_collection %} · home collection{% endif %}</small>
+                {% if o.status == 'Completed' %}<div class="small mt-1">{{ status_badge(o.result_flag or 'Normal') }} {% if o.report %}<a href="{{ url_for('records.download', record_id=o.report_record_id) }}" target="_blank">View report</a>{% endif %}</div>{% endif %}
+                {% if o.invoice and o.invoice.status == 'Unpaid' %}<a class="small" href="{{ url_for('billing.invoice_detail', invoice_id=o.invoice_id) }}">Pay {{ money(o.invoice.total) }}</a>{% endif %}
+            </li>
+            {% else %}<li class="list-group-item text-muted small">No lab orders yet.</li>{% endfor %}
+        </ul></div>
+    </div>
+</div>
+{% endblock %}

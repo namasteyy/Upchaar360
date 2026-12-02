@@ -52,7 +52,7 @@
   </div>
 
   <h4 class="mt-4">Add/Update Slot</h4>
-  <form method="post" id="availabilityForm">
+  <form method="post" id="availabilityForm"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     
     <div class="row g-3 items-align-end">
       <div class="col-12 col-md-3">

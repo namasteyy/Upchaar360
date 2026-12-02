@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge %}
+{% block title %}Admissions{% endblock %}
+{% block content %}
+{% call page_header('Admissions', None, 'fa-hospital-user') %}<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('ipd.bed_board') }}">Bed board</a>{% endcall %}
+<ul class="nav nav-pills mb-3">{% for s in ['Admitted', 'Discharged', ''] %}<li class="nav-item"><a class="nav-link {% if status == s %}active{% endif %}" href="?status={{ s }}">{{ s or 'All' }}</a></li>{% endfor %}</ul>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<thead class="table-light"><tr><th>Patient</th><th>Consultant</th><th>Ward / bed</th><th>Admitted</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{% for a in admissions %}
+<tr><td>{{ a.patient.full_name }}</td><td>{{ a.doctor.full_name }}</td><td>{{ a.bed.ward.name }} / {{ a.bed.number }}</td><td>{{ a.admitted_at.strftime('%d %b %Y %H:%M') }}</td><td>{{ status_badge(a.status) }}</td>
+<td><a class="btn btn-sm btn-outline-primary rounded-pill" href="{{ url_for('ipd.admission_detail', admission_id=a.id) }}">Open</a></td></tr>
+{% else %}<tr><td colspan="6" class="text-center text-muted py-5">No admissions.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

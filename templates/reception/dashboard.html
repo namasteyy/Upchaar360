@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money, csrf %}
+{% block title %}Front desk{% endblock %}
+{% block content %}
+{% call page_header('Front desk', today.strftime('%A, %d %B %Y'), 'fa-clipboard-list') %}
+<a class="btn btn-primary rounded-pill" href="{{ url_for('reception.walk_in') }}"><i class="fa-solid fa-person-walking me-1"></i>Walk-in</a>
+<a class="btn btn-outline-primary rounded-pill" href="{{ url_for('ipd.admit') }}">Admit patient</a>
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('reception.queue_display') }}" target="_blank">Queue screen</a>
+{% endcall %}
+<form class="row g-2 mb-3" method="get"><div class="col-md-4"><select name="doctor" class="form-select" onchange="this.form.submit()"><option value="">All doctors</option>{% for d in doctors %}<option value="{{ d.id }}" {% if doctor_id == d.id %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}</select></div></form>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+<thead class="table-light"><tr><th>Time</th><th>Token</th><th>Patient</th><th>Doctor</th><th>Type</th><th>Bill</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{% for a in appts %}
+{% set inv = invoice_for(a) %}
+<tr class="{{ 'table-success' if a.checked_in_at and a.status == 'Booked' }}">
+<td class="fw-semibold">{{ a.appointment_time.strftime('%H:%M') }}</td>
+<td>{{ ('#' ~ a.queue_number) if a.queue_number else '-' }}</td>
+<td>{{ a.patient.full_name }}<div class="small text-muted">{{ a.patient.user.phone or '' }}</div></td>
+<td>{{ a.doctor.full_name }}</td>
+<td>{% if a.is_online %}<i class="fa-solid fa-video text-primary"></i> Video{% else %}In-person{% endif %}</td>
+<td>{% if inv %}<a href="{{ url_for('billing.invoice_detail', invoice_id=inv.id) }}">{{ status_badge(inv.status) }}</a>{% endif %}</td>
+<td>{{ status_badge(a.status) }}</td>
+<td class="text-nowrap">
+{% if a.status == 'Booked' and not a.is_online %}
+    {% if not a.checked_in_at %}
+    <form method="post" action="{{ url_for('reception.check_in', appointment_id=a.id) }}" class="d-inline">{{ csrf() }}<button class="btn btn-sm btn-success">Check in</button></form>
+    <form method="post" action="{{ url_for('reception.no_show', appointment_id=a.id) }}" class="d-inline">{{ csrf() }}<button class="btn btn-sm btn-outline-warning">No-show</button></form>
+    {% else %}<small class="text-success"><i class="fa-solid fa-check"></i> Waiting</small>{% endif %}
+{% endif %}
+</td>
+</tr>
+{% else %}<tr><td colspan="8" class="text-center text-muted py-5">No appointments today.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

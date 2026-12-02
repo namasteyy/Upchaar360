@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, money, csrf %}
+{% block title %}Order medicines{% endblock %}
+{% block content %}
+{% call page_header('Order medicines', 'From your prescription by ' ~ t.appointment.doctor.full_name ~ ' on ' ~ t.appointment.appointment_date.strftime('%d %b %Y'), 'fa-prescription-bottle-medical') %}{% endcall %}
+{% if not orderable %}
+<div class="alert alert-info">None of the medicines on this prescription are stocked by the hospital pharmacy. Please buy them from any pharmacy using your prescription PDF.</div>
+{% else %}
+<form method="post">{{ csrf() }}
+<div class="row g-4">
+    <div class="col-lg-8"><div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+        <thead class="table-light"><tr><th>Medicine</th><th>Dosage</th><th>Price / unit</th><th style="width:120px">Quantity</th><th>Stock</th></tr></thead>
+        <tbody>
+        {% for i in orderable %}
+        <tr><td><strong>{{ i.drug.name }}</strong><div class="small text-muted">{{ i.frequency or '' }} {% if i.duration_days %}for {{ i.duration_days }} days{% endif %}</div></td>
+        <td>{{ i.dosage or i.drug.strength }}</td><td>{{ money(i.drug.price) }}</td>
+        <td><input type="number" min="0" max="500" name="qty_{{ i.id }}" value="{{ suggested_quantity(i) }}" class="form-control form-control-sm"></td>
+        <td>{% if i.drug.stock > 0 %}<span class="text-success small">In stock</span>{% else %}<span class="text-danger small">Out of stock</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody></table></div></div></div>
+    <div class="col-lg-4"><div class="card shadow-sm border-0"><div class="card-body">
+        <h6>Delivery</h6>
+        <div class="form-check"><input class="form-check-input" type="radio" name="delivery_type" value="Home delivery" id="dHome" checked><label class="form-check-label" for="dHome">Home delivery (+&#8377;40)</label></div>
+        <div class="form-check mb-2"><input class="form-check-input" type="radio" name="delivery_type" value="Pickup" id="dPick"><label class="form-check-label" for="dPick">Pick up at hospital pharmacy</label></div>
+        <textarea name="address" class="form-control mb-3" rows="3" placeholder="Delivery address">{{ me.user.address or '' }}</textarea>
+        <button class="btn btn-primary w-100 rounded-pill">Place order</button>
+        <p class="small text-muted mt-2 mb-0">A pharmacist checks every order against your prescription before dispatch.</p>
+    </div></div></div>
+</div>
+</form>
+{% endif %}
+{% endblock %}

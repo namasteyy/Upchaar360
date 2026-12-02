@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+{% call page_header('Audit log', 'Who viewed, changed or downloaded patient data (latest 500 entries).', 'fa-user-shield') %}{% endcall %}
+<form class="row g-2 mb-3" method="get">
+    <div class="col-md-3"><input name="patient_id" value="{{ patient_id or '' }}" class="form-control" placeholder="Patient ID"></div>
+    <div class="col-md-3"><input name="actor" value="{{ actor }}" class="form-control" placeholder="Staff email"></div>
+    <div class="col-md-3"><select name="action" class="form-select"><option value="">All actions</option>{% for a in ['VIEW', 'CREATE', 'UPDATE', 'DELETE', 'DOWNLOAD', 'EXPORT'] %}<option {% if action == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+    <div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Filter</button></div>
+</form>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
+<thead class="table-light"><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>Entity</th><th>Patient</th><th>IP</th><th>Detail</th></tr></thead>
+<tbody>
+{% for e in entries %}
+<tr><td class="text-nowrap">{{ e.at.strftime('%d %b %Y %H:%M:%S') }}</td><td>{{ e.actor.email if e.actor else 'system' }}</td><td>{{ e.actor_role or '-' }}</td><td>{{ e.action }}</td><td>{{ e.entity }} {{ e.entity_id or '' }}</td><td>{{ e.patient_id or '-' }}</td><td class="small text-muted">{{ e.ip or '' }}</td><td class="small">{{ e.detail or '' }}</td></tr>
+{% else %}<tr><td colspan="8" class="text-center text-muted py-5">No entries.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

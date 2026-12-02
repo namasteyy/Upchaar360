@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, money, stars %}
+{% block title %}Analytics{% endblock %}
+{% macro hbars(data, fmt='count') -%}
+{% set maxv = (data.values()|max) if data else 0 %}
+<div class="viz-hbars">
+{% for label, v in data.items() %}
+<div class="viz-row" tabindex="0" data-tip="{{ label|title }}: {{ money(v) if fmt == 'money' else v }}">
+    <span class="viz-label">{{ label|title }}</span>
+    <span class="viz-track"><span class="viz-bar" style="width: {{ (v / maxv * 100) if maxv else 0 }}%"></span></span>
+    <span class="viz-value">{{ money(v) if fmt == 'money' else v }}</span>
+</div>
+{% else %}<p class="text-muted small mb-0">No data yet.</p>{% endfor %}
+</div>
+{%- endmacro %}
+{% block content %}
+<style>
+.viz-root { --surface-1:#ffffff; --text-primary:#191919; --text-secondary:#666666; --series-1:#257de0; --grid:#e6e6e6; }
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { --series-1:#338ced; } }
+.viz-root .tile .num { font-size: 2rem; font-weight: 600; color: var(--text-primary); line-height: 1.1; }
+.viz-root .tile .lbl { color: var(--text-secondary); font-size: .85rem; }
+.viz-cols { display:flex; align-items:flex-end; gap:2px; height:200px; border-bottom:1px solid var(--grid); }
+.viz-col { flex:1; height:100%; display:flex; align-items:flex-end; position:relative; cursor:default; }
+.viz-col .bar { width:100%; max-width:48px; margin:0 auto; background:var(--series-1); border-radius:4px 4px 0 0; min-height:2px; }
+.viz-xlabels { display:flex; gap:2px; } .viz-xlabels span { flex:1; text-align:center; font-size:.75rem; color:var(--text-secondary); }
+.viz-hbars .viz-row { display:grid; grid-template-columns: 9rem 1fr 6.5rem; align-items:center; gap:.5rem; padding:4px 0; position:relative; }
+.viz-label, .viz-value { font-size:.85rem; color:var(--text-primary); } .viz-value { text-align:right; font-variant-numeric: tabular-nums; }
+.viz-track { height:12px; } .viz-bar { display:block; height:12px; background:var(--series-1); border-radius:0 4px 4px 0; min-width:2px; }
+[data-tip]:hover::after, [data-tip]:focus::after { content: attr(data-tip); position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+  background:#191919; color:#efefef; font-size:.75rem; padding:4px 8px; border-radius:4px; white-space:nowrap; z-index:5; pointer-events:none; }
+.viz-col:hover .bar, .viz-row:hover .viz-bar { filter: brightness(.9); }
+</style>
+<div class="viz-root">
+{% call page_header('Hospital analytics', 'Last 6 months', 'fa-chart-column') %}{% endcall %}
+<div class="row g-3 mb-4">
+    {% for value, label in [(money(total_revenue), 'Revenue collected'), (appointment_total, 'Appointments'), (no_show_rate ~ '%', 'No-show rate (past visits)'), (cancel_rate ~ '%', 'Cancellation rate'), (online_share ~ '%', 'Video consultations'), (occupancy ~ '%', 'Bed occupancy (' ~ beds_occupied ~ '/' ~ beds_total ~ ')'), ((lab_tat ~ ' h') if lab_tat is not none else '-', 'Avg. lab turnaround'), (patients_total, 'Registered patients')] %}
+    <div class="col-6 col-lg-3"><div class="card border-0 shadow-sm tile h-100"><div class="card-body"><div class="num">{{ value }}</div><div class="lbl">{{ label }}</div></div></div></div>
+    {% endfor %}
+</div>
+<div class="row g-4">
+    <div class="col-lg-7"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="mb-3">Revenue collected by month</h6>
+        {% if months %}
+        {% set maxr = revenue|max %}
+        <div class="viz-cols" role="img" aria-label="Revenue by month">
+            {% for m in months %}<div class="viz-col" tabindex="0" data-tip="{{ m }}: {{ money(revenue[loop.index0]) }}"><div class="bar" style="height: {{ (revenue[loop.index0] / maxr * 100) if maxr else 0 }}%"></div></div>{% endfor %}
+        </div>
+        <div class="viz-xlabels mt-1">{% for m in months %}<span>{{ m }}</span>{% endfor %}</div>
+        <details class="mt-3 small"><summary class="text-muted">Table view</summary>
+            <table class="table table-sm mt-2 mb-0"><thead><tr><th>Month</th><th class="text-end">Revenue</th></tr></thead><tbody>{% for m in months %}<tr><td>{{ m }}</td><td class="text-end">{{ money(revenue[loop.index0]) }}</td></tr>{% endfor %}</tbody></table>
+        </details>
+        {% else %}<p class="text-muted mb-0">No payments in this period yet.</p>{% endif %}
+    </div></div></div>
+    <div class="col-lg-5"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="mb-3">Revenue by service</h6>
+        {{ hbars(revenue_by_kind, 'money') }}
+    </div></div></div>
+    <div class="col-lg-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="mb-3">Appointments by department</h6>
+        {{ hbars(dept_counts) }}
+    </div></div></div>
+    <div class="col-lg-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="mb-3">Appointment outcomes</h6>
+        <table class="table table-sm mb-0"><tbody>{% for s, c in status_counts.items() %}<tr><td>{{ s }}</td><td class="text-end">{{ c }}</td></tr>{% else %}<tr><td class="text-muted">No data yet.</td></tr>{% endfor %}</tbody></table>
+    </div></div></div>
+    <div class="col-lg-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <h6 class="mb-3">Top-rated doctors</h6>
+        {% for d in top_doctors %}<div class="mb-2"><div class="small fw-semibold">{{ d.full_name }}</div>{{ stars(d.average_rating) }} <small class="text-muted">({{ d.review_count }})</small></div>{% else %}<p class="text-muted small mb-0">No reviews yet.</p>{% endfor %}
+    </div></div></div>
+</div>
+</div>
+{% endblock %}

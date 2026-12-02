@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Weekly schedule{% endblock %}
+{% block content %}
+{% call page_header('Weekly schedule', 'Set your regular hours once; availability is generated automatically.', 'fa-calendar-week') %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('doctor_manage_availability') }}">Edit individual days</a>
+{% endcall %}
+<div class="row g-4">
+<div class="col-lg-7"><div class="card shadow-sm border-0"><div class="card-body">
+<form method="post">{{ csrf() }}
+<table class="table align-middle">
+<thead><tr><th>Day</th><th>Working</th><th>From</th><th>To</th></tr></thead>
+<tbody>
+{% for wd in range(7) %}{% set t = templates.get(wd) %}
+<tr><td>{{ weekdays[wd] }}</td>
+<td><input type="checkbox" class="form-check-input" name="on_{{ wd }}" {% if t and t.is_active %}checked{% endif %}></td>
+<td><input type="time" name="start_{{ wd }}" class="form-control form-control-sm" value="{{ t.start_time.strftime('%H:%M') if t else '09:00' }}"></td>
+<td><input type="time" name="end_{{ wd }}" class="form-control form-control-sm" value="{{ t.end_time.strftime('%H:%M') if t else '17:00' }}"></td></tr>
+{% endfor %}
+</tbody></table>
+<button name="action" value="save" class="btn btn-primary rounded-pill">Save weekly hours</button>
+</form>
+</div></div></div>
+<div class="col-lg-5">
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+<h6>Publish availability</h6>
+<form method="post" class="d-flex gap-2">{{ csrf() }}<select name="weeks" class="form-select">{% for w in [1, 2, 4, 8, 12] %}<option value="{{ w }}" {% if w == 4 %}selected{% endif %}>Next {{ w }} week{{ 's' if w > 1 }}</option>{% endfor %}</select><button name="action" value="generate" class="btn btn-success">Generate</button></form>
+<p class="small text-muted mt-2 mb-0">Days you already set by hand are not changed. The nightly reminder job keeps two weeks published.</p>
+</div></div>
+<div class="card shadow-sm border-0"><div class="card-body">
+<h6>Leave / unavailable</h6>
+<form method="post" class="row g-2">{{ csrf() }}
+<div class="col-6"><input type="date" name="leave_from" class="form-control" required></div>
+<div class="col-6"><input type="date" name="leave_to" class="form-control" required></div>
+<div class="col-12 d-grid"><button name="action" value="leave" class="btn btn-outline-warning">Mark unavailable</button></div>
+</form></div></div>
+</div>
+</div>
+{% endblock %}

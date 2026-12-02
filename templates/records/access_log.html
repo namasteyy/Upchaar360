@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header %}
+{% block title %}Who viewed my records{% endblock %}
+{% block content %}
+{% call page_header('Who viewed my records', 'Every time staff open, change or download your records, it is logged here.', 'fa-user-shield') %}{% endcall %}
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+<thead class="table-light"><tr><th>When</th><th>Who</th><th>Role</th><th>Action</th><th>What</th></tr></thead>
+<tbody>
+{% for e in entries %}
+<tr><td>{{ e.at.strftime('%d %b %Y %H:%M') }}</td><td>{{ (e.actor.first_name ~ ' ' ~ e.actor.last_name) if e.actor else 'System' }}</td><td>{{ e.actor_role or '-' }}</td><td>{{ e.action }}</td><td>{{ e.entity.replace('_', ' ') }}{% if e.detail %} <small class="text-muted">- {{ e.detail }}</small>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="text-center text-muted py-5">No access recorded yet.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

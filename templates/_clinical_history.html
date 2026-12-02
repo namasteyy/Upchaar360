@@ -1,0 +1,86 @@
+{# Shared clinical history. Expects: patient, treatments, appointments, medical_records, lab_orders, viewer ('patient'|'doctor'|'admin') #}
+{% from "_macros.html" import status_badge, money %}
+<div class="row g-4">
+<div class="col-lg-8">
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white fw-semibold"><i class="fa-solid fa-notes-medical text-primary me-2"></i>Visits &amp; prescriptions</div>
+        <div class="list-group list-group-flush">
+        {% for t in treatments %}
+        {% set a = t.appointment %}
+        <div class="list-group-item px-4 py-3">
+            <div class="d-flex justify-content-between flex-wrap gap-2">
+                <div><strong>{{ t.diagnosis }}</strong><div class="small text-muted">{{ a.appointment_date.strftime('%d %b %Y') }} · {{ a.doctor.full_name }} ({{ a.doctor.specialization }}){% if a.is_online %} · video{% endif %}</div></div>
+                <div class="d-flex flex-wrap gap-1 align-items-start">
+                    <a class="btn btn-sm btn-outline-primary rounded-pill" target="_blank" href="{{ url_for('records.prescription', treatment_id=t.id) }}"><i class="fa-solid fa-file-pdf me-1"></i>Prescription</a>
+                    {% if viewer == 'patient' %}
+                        {% if t.items|selectattr('drug_id')|list %}<a class="btn btn-sm btn-primary rounded-pill" href="{{ url_for('pharmacy.order_from_prescription', treatment_id=t.id) }}"><i class="fa-solid fa-cart-plus me-1"></i>Order medicines</a>{% endif %}
+                        {% if a.status == 'Completed' %}<a class="btn btn-sm btn-outline-warning rounded-pill" href="{{ url_for('reviews.review', appointment_id=a.id) }}"><i class="fa-solid fa-star me-1"></i>{{ 'Edit review' if a.review else 'Rate visit' }}</a>{% endif %}
+                    {% endif %}
+                </div>
+            </div>
+            {% set vit = [] %}
+            {% if t.bp_systolic %}{% set _ = vit.append('BP ' ~ t.bp_systolic ~ '/' ~ t.bp_diastolic) %}{% endif %}
+            {% if t.pulse %}{% set _ = vit.append('Pulse ' ~ t.pulse) %}{% endif %}
+            {% if t.temperature %}{% set _ = vit.append(t.temperature ~ ' °C') %}{% endif %}
+            {% if t.spo2 %}{% set _ = vit.append('SpO2 ' ~ t.spo2 ~ '%') %}{% endif %}
+            {% if t.weight %}{% set _ = vit.append(t.weight ~ ' kg') %}{% endif %}
+            {% if vit %}<div class="small mt-2"><i class="fa-solid fa-heart-pulse text-danger me-1"></i>{{ vit|join(' · ') }}</div>{% endif %}
+            {% if t.items %}
+            <ul class="small mt-2 mb-0">{% for i in t.items %}<li><strong>{{ i.drug_name }}</strong> {{ i.dosage or '' }} {{ i.frequency or '' }}{% if i.duration_days %} for {{ i.duration_days }} days{% endif %}{% if i.instructions %} - {{ i.instructions }}{% endif %}</li>{% endfor %}</ul>
+            {% endif %}
+            {% if t.prescription %}<div class="small mt-2">{{ t.prescription }}</div>{% endif %}
+            {% if t.medicines %}<div class="small text-muted">{{ t.medicines }}</div>{% endif %}
+            {% if t.follow_up_required %}<div class="small mt-1 text-primary"><i class="fa-solid fa-calendar-plus me-1"></i>Follow-up {{ t.follow_up_date.strftime('%d %b %Y') if t.follow_up_date else 'advised' }}</div>{% endif %}
+        </div>
+        {% else %}<div class="list-group-item text-muted text-center py-4">No visits recorded yet.</div>{% endfor %}
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-semibold"><i class="fa-solid fa-calendar-days text-primary me-2"></i>All appointments</div>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <tbody>
+        {% for a in appointments %}
+        <tr><td class="ps-4">{{ a.appointment_date.strftime('%d %b %Y') }} {{ a.appointment_time.strftime('%H:%M') }}</td><td>{{ a.doctor.full_name }}</td><td>{% if a.is_online %}<i class="fa-solid fa-video text-primary"></i>{% endif %}</td><td>{{ status_badge(a.status) }}</td></tr>
+        {% else %}<tr><td class="text-muted text-center py-4">No appointments.</td></tr>{% endfor %}
+        </tbody></table></div>
+    </div>
+</div>
+
+<div class="col-lg-4">
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <h6 class="mb-2">Health summary</h6>
+            <div class="small"><strong>Blood group:</strong> {{ patient.blood_group or '-' }}</div>
+            <div class="small"><strong>Allergies:</strong> <span class="{{ 'text-danger fw-semibold' if patient.allergies }}">{{ patient.allergies or 'None recorded' }}</span></div>
+            <div class="small"><strong>Conditions:</strong> {{ patient.chronic_diseases or '-' }}</div>
+        </div>
+    </div>
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white fw-semibold"><i class="fa-solid fa-flask text-primary me-2"></i>Lab tests</div>
+        <ul class="list-group list-group-flush">
+        {% for o in lab_orders %}
+        <li class="list-group-item small">
+            <div class="d-flex justify-content-between"><strong>{{ o.test.name }}</strong>{{ status_badge(o.status) }}</div>
+            <span class="text-muted">{{ o.created_at.strftime('%d %b %Y') }}</span>
+            {% if o.status == 'Completed' %}<div>{{ status_badge(o.result_flag or 'Normal') }} {{ o.result_text or '' }}</div>{% if o.report_record_id %}<a href="{{ url_for('records.download', record_id=o.report_record_id) }}" target="_blank">View report</a>{% endif %}{% endif %}
+        </li>
+        {% else %}<li class="list-group-item small text-muted">No lab tests.</li>{% endfor %}
+        </ul>
+    </div>
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center"><span class="fw-semibold"><i class="fa-solid fa-folder-open text-primary me-2"></i>Documents</span>
+            <a class="btn btn-sm btn-outline-primary rounded-pill" href="{{ url_for('records.upload', patient_id=patient.id) }}"><i class="fa-solid fa-upload me-1"></i>Upload</a></div>
+        <ul class="list-group list-group-flush">
+        {% for r in medical_records %}
+        <li class="list-group-item small">
+            <strong>{{ r.title }}</strong> <span class="badge bg-light text-dark border">{{ r.record_type }}</span>
+            <div class="text-muted">{{ r.recorded_date.strftime('%d %b %Y') if r.recorded_date }}</div>
+            {% if r.description %}<div>{{ r.description }}</div>{% endif %}
+            {% if r.file_name %}<a href="{{ url_for('records.download', record_id=r.id) }}" target="_blank"><i class="fa-solid fa-paperclip me-1"></i>{{ r.file_name }}</a>{% endif %}
+        </li>
+        {% else %}<li class="list-group-item small text-muted">No documents yet.</li>{% endfor %}
+        </ul>
+    </div>
+</div>
+</div>

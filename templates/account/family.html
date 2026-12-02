@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Family members{% endblock %}
+{% block content %}
+{% call page_header('Family members', 'Book appointments, lab tests and medicines for your family from one account.', 'fa-people-roof') %}{% endcall %}
+<div class="row g-4">
+    <div class="col-lg-7">
+        {% for m in members %}
+        <div class="card shadow-sm border-0 mb-3"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-start">
+                <div><h5 class="mb-0">{{ m.full_name }}</h5><small class="text-muted">{{ m.relation }}{% if m.date_of_birth %} · born {{ m.date_of_birth.strftime('%d %b %Y') }}{% endif %}{% if m.gender %} · {{ m.gender }}{% endif %}</small></div>
+                <a class="btn btn-sm btn-outline-primary rounded-pill" href="{{ url_for('patient_history', member=m.id) }}">Records</a>
+            </div>
+            <form method="post" action="{{ url_for('account.edit_family_member', patient_id=m.id) }}" class="row g-2 mt-2">
+                {{ csrf() }}
+                <div class="col-md-3"><input name="blood_group" class="form-control form-control-sm" placeholder="Blood group" value="{{ m.blood_group or '' }}"></div>
+                <div class="col-md-4"><input name="allergies" class="form-control form-control-sm" placeholder="Allergies" value="{{ m.allergies or '' }}"></div>
+                <div class="col-md-3"><input name="chronic_diseases" class="form-control form-control-sm" placeholder="Conditions" value="{{ m.chronic_diseases or '' }}"></div>
+                <div class="col-md-2 d-grid"><button class="btn btn-sm btn-outline-secondary">Save</button></div>
+            </form>
+        </div></div>
+        {% else %}
+        <div class="card shadow-sm border-0"><div class="card-body text-center text-muted py-5">No family members added yet.</div></div>
+        {% endfor %}
+    </div>
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0"><div class="card-body">
+            <h5>Add a family member</h5>
+            <form method="post">{{ csrf() }}
+                <div class="row g-2">
+                    <div class="col-6"><input name="first_name" class="form-control" placeholder="First name" required></div>
+                    <div class="col-6"><input name="last_name" class="form-control" placeholder="Last name" required value="{{ me.user.last_name }}"></div>
+                    <div class="col-6"><select name="relation" class="form-select" required>{% for r in relations %}<option>{{ r }}</option>{% endfor %}</select></div>
+                    <div class="col-6"><input type="date" name="date_of_birth" class="form-control"></div>
+                    <div class="col-6"><select name="gender" class="form-select"><option value="">Gender</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+                    <div class="col-6"><input name="blood_group" class="form-control" placeholder="Blood group"></div>
+                    <div class="col-12"><input name="allergies" class="form-control" placeholder="Allergies (e.g. penicillin)"></div>
+                    <div class="col-12 d-grid"><button class="btn btn-primary rounded-pill">Add member</button></div>
+                </div>
+            </form>
+            <p class="small text-muted mt-3 mb-0">Notifications for family members are sent to you.</p>
+        </div></div>
+    </div>
+</div>
+{% endblock %}

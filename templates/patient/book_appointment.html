@@ -55,10 +55,28 @@
         </div>
 
         <div class="mb-3">
+          <label class="form-label">Visit type</label>
+          <div class="d-flex gap-3">
+            <div class="form-check"><input class="form-check-input" type="radio" name="visit_type" value="in_person" id="vtIn" checked><label class="form-check-label" for="vtIn"><i class="fa-solid fa-hospital me-1"></i>At the hospital</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="visit_type" value="online" id="vtOn"><label class="form-check-label" for="vtOn"><i class="fa-solid fa-video me-1"></i>Video consultation</label></div>
+          </div>
+        </div>
+
+        {% if family|length > 1 %}
+        <div class="mb-3">
+          <label class="form-label">Patient</label>
+          <select name="patient_id" class="form-select">
+            {% for f in family %}<option value="{{ f.id }}">{{ f.full_name }}{% if f.relation %} ({{ f.relation }}){% else %} (me){% endif %}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+
+        <div class="mb-3">
           {{ form.reason.label(class_='form-label') }}
           {{ form.reason(class_='form-control') }}
         </div>
 
+        <p class="small text-muted">Consultation fee: <strong>&#8377;{{ '%.2f'|format(doctor.consultation_fee or 0) }}</strong>. Pay online after booking or at the hospital.</p>
         <button class="btn btn-primary">Book Appointment</button>
       </form>
     </div>

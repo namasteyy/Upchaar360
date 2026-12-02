@@ -12,7 +12,13 @@ import hmac
 import os
 from urllib.parse import urlparse
 
-from models import db, User, Role, Patient, Doctor, Department, Appointment, Treatment, DoctorAvailability, MedicalRecord
+from models import (db, User, Role, Patient, Doctor, Department, Appointment, Treatment, DoctorAvailability,
+                    MedicalRecord, Notification, Review, Drug, DrugInteraction, PrescriptionItem, LabTest, LabOrder)
+from auth_utils import (role_required, sanitize_input, clean, to_int, to_float, current_patient, current_doctor,
+                        family_patient_ids, doctor_has_care_relationship, audit)
+from services import appointments as appt_events
+from services import billing
+from flask_wtf.csrf import CSRFProtect
 from config import Config
 from forms import LoginForm, RegistrationForm
 from flask_wtf import FlaskForm
@@ -31,10 +37,23 @@ db.init_app(app)
 login_manager = LoginManager()
 login_manager.init_app(app)
 login_manager.login_view = 'login'
+csrf = CSRFProtect(app)
 
 # Register API blueprint (JSON endpoints)
 from api import api as api_bp
 app.register_blueprint(api_bp)
+
+# Feature modules (blueprints)
+from modules import register_modules
+register_modules(app, csrf)
+
+
+@app.context_processor
+def inject_globals():
+    unread = 0
+    if current_user.is_authenticated:
+        unread = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+    return {'unread_notifications': unread, 'online_payments_available': billing.online_payments_available()}
 
 
 # --------------------- User Loader ---------------------
@@ -47,29 +66,7 @@ def load_user(user_id):
         return None
 
 
-# --------------------- Role-Based Decorator ---------------------
-def role_required(*roles):
-    def wrapper(func):
-        @wraps(func)
-        def decorated_view(*args, **kwargs):
-            if not current_user.is_authenticated:
-                return redirect(url_for('login'))
-            if not current_user.has_role(roles[0]) and not any(current_user.has_role(role) for role in roles):
-                flash('You do not have permission to access this page.', 'danger')
-                return redirect(url_for('index'))
-            return func(*args, **kwargs)
-        return decorated_view
-    return wrapper
-
-
 # --------------------- Utility Functions ---------------------
-def sanitize_input(text):
-    """Remove potentially harmful characters from input"""
-    if text:
-        return escape(text).strip()
-    return text
-
-
 def check_appointment_conflict(doctor_id, appointment_date, appointment_time, exclude_id=None):
     """Check if appointment slot conflicts with existing appointments."""
     query = Appointment.query.filter(
@@ -86,7 +83,7 @@ def check_appointment_conflict(doctor_id, appointment_date, appointment_time, ex
 def validate_status_transition(current_status, new_status):
     """Validate appointment status transitions."""
     valid_transitions = {
-        'Booked': ['Completed', 'Cancelled'],
+        'Booked': ['Completed', 'Cancelled', 'No-Show'],
         'Completed': [],
         'Cancelled': []
     }
@@ -249,6 +246,12 @@ def dashboard():
     elif current_user.has_role('Patient'):
         print("Redirecting to patient dashboard")
         return redirect(url_for('patient_dashboard'))
+    elif current_user.has_role('Receptionist'):
+        return redirect(url_for('reception.dashboard'))
+    elif current_user.has_role('Pharmacist'):
+        return redirect(url_for('pharmacy.staff_orders'))
+    elif current_user.has_role('LabTechnician'):
+        return redirect(url_for('lab.staff_orders'))
     else:
         print("Unknown role")
         flash('Role not recognized.', 'danger')
@@ -460,10 +463,13 @@ def admin_patients():
 @role_required('Admin')
 def admin_view_patient_history(patient_id):
     patient = Patient.query.get_or_404(patient_id)
+    audit('VIEW', 'patient_history', patient.id, patient_id=patient.id)
     medical_records = patient.medical_records.order_by(MedicalRecord.recorded_date.desc()).all()
     treatments = Treatment.query.join(Appointment).filter(Appointment.patient_id == patient.id).order_by(Treatment.created_at.desc()).all()
     appointments = Appointment.query.filter_by(patient_id=patient.id).order_by(Appointment.appointment_date.desc()).all()
-    return render_template('admin/patient_history.html', patient=patient, medical_records=medical_records, treatments=treatments, appointments=appointments)
+    lab_orders = patient.lab_orders.order_by(LabOrder.created_at.desc()).all()
+    return render_template('admin/patient_history.html', patient=patient, medical_records=medical_records,
+                           treatments=treatments, appointments=appointments, lab_orders=lab_orders)
 
 
 @app.route('/admin/appointments')
@@ -502,6 +508,7 @@ def admin_edit_doctor(doctor_id):
         doctor.experience_years = int(request.form.get('experience_years') or 0)
         doctor.consultation_fee = float(request.form.get('consultation_fee') or 0.0)
         doctor.bio = sanitize_input(request.form.get('bio'))
+        doctor.languages = clean(request.form.get('languages'), 200)
         db.session.commit()
         flash('Doctor profile updated successfully.', 'success')
         return redirect(url_for('admin_doctors'))
@@ -664,7 +671,7 @@ def doctor_dashboard():
 @app.route('/doctor/appointment/<int:appointment_id>/status', methods=['POST'])
 @role_required('Doctor')
 def doctor_update_appointment_status(appointment_id):
-    doctor = Doctor.query.filter_by(user_id=current_user.id).first()
+    doctor = current_doctor()
     appt = Appointment.query.get_or_404(appointment_id)
     if appt.doctor_id != doctor.id:
         flash('You are not authorized to update this appointment.', 'danger')
@@ -676,56 +683,108 @@ def doctor_update_appointment_status(appointment_id):
         return redirect(url_for('doctor_dashboard'))
 
     appt.status = new_status
+    if new_status == 'Cancelled':
+        appt_events.on_cancelled(appt, cancelled_by='doctor', commit=False)
+    elif new_status == 'Completed':
+        appt_events.on_completed(appt, commit=False)
     db.session.commit()
     flash(f'Appointment {appt.id} marked as {new_status}.', 'success')
     return redirect(url_for('doctor_dashboard'))
 
 
+def _prescription_rows(form):
+    """Collect the dynamic prescription rows from the treatment form."""
+    rows = []
+    fields = ('drug_name', 'dosage', 'frequency', 'duration_days', 'quantity', 'instructions')
+    columns = [form.getlist(f + '[]') for f in fields]
+    for values in zip(*columns):
+        row = dict(zip(fields, (v.strip() for v in values)))
+        if row['drug_name']:
+            rows.append(row)
+    return rows
+
+
 @app.route('/doctor/appointment/<int:appointment_id>/treatment', methods=['GET', 'POST'])
 @role_required('Doctor')
 def doctor_add_treatment(appointment_id):
-    doctor = Doctor.query.filter_by(user_id=current_user.id).first()
+    from services.clinical import check_prescription
+    doctor = current_doctor()
     appt = Appointment.query.get_or_404(appointment_id)
     if appt.doctor_id != doctor.id:
         flash('You are not authorized to add treatment to this appointment.', 'danger')
         return redirect(url_for('doctor_dashboard'))
 
+    drugs = Drug.query.filter_by(is_active=True).order_by(Drug.name).all()
+    lab_tests = LabTest.query.filter_by(is_active=True).order_by(LabTest.name).all()
+    treatment = appt.treatment
+    rows = [dict(drug_name=i.drug_name, dosage=i.dosage or '', frequency=i.frequency or '',
+                 duration_days=i.duration_days or '', quantity=i.quantity or '', instructions=i.instructions or '')
+            for i in (treatment.items if treatment else [])]
+    warnings = []
+
     if request.method == 'POST':
-        diagnosis = sanitize_input(request.form.get('diagnosis'))
-        # Server-side validation
+        form = request.form
+        diagnosis = clean(form.get('diagnosis'))
+        rows = _prescription_rows(form)
         if not diagnosis or len(diagnosis) < 5:
             flash('Diagnosis is required and must be at least 5 characters.', 'danger')
-            return redirect(url_for('doctor_add_treatment', appointment_id=appointment_id))
-        prescription = sanitize_input(request.form.get('prescription'))
-        medicines = sanitize_input(request.form.get('medicines'))
-        notes = sanitize_input(request.form.get('notes'))
-        follow_up = request.form.get('follow_up_date')
-        follow_up_required = bool(request.form.get('follow_up_required'))
+            return render_template('doctor/add_treatment.html', appointment=appt, drugs=drugs, lab_tests=lab_tests,
+                                   rows=rows, posted=form, warnings=warnings)
 
-        # Ensure appointment is marked Completed
+        warnings = check_prescription(appt.patient, [r['drug_name'] for r in rows])
+        if warnings and not form.get('override_warnings'):
+            flash('Review the safety warnings below. Tick "I have reviewed the warnings" to save anyway.', 'warning')
+            return render_template('doctor/add_treatment.html', appointment=appt, drugs=drugs, lab_tests=lab_tests,
+                                   rows=rows, posted=form, warnings=warnings)
+
+        was_completed = appt.status == 'Completed'
         appt.status = 'Completed'
-
-        # Create or update treatment
-        treatment = appt.treatment
         if not treatment:
             treatment = Treatment(appointment_id=appt.id, diagnosis=diagnosis)
             db.session.add(treatment)
         treatment.diagnosis = diagnosis
-        treatment.prescription = prescription
-        treatment.medicines = medicines
-        treatment.notes = notes
-        treatment.follow_up_required = follow_up_required
-        if follow_up:
-            try:
-                treatment.follow_up_date = datetime.strptime(follow_up, '%Y-%m-%d').date()
-            except Exception:
-                treatment.follow_up_date = None
+        treatment.prescription = clean(form.get('prescription'))
+        treatment.medicines = clean(form.get('medicines'))
+        treatment.notes = clean(form.get('notes'))
+        treatment.follow_up_required = bool(form.get('follow_up_required'))
+        try:
+            treatment.follow_up_date = datetime.strptime(form.get('follow_up_date', ''), '%Y-%m-%d').date()
+        except ValueError:
+            treatment.follow_up_date = None
+        treatment.bp_systolic = to_int(form.get('bp_systolic'))
+        treatment.bp_diastolic = to_int(form.get('bp_diastolic'))
+        treatment.pulse = to_int(form.get('pulse'))
+        treatment.temperature = to_float(form.get('temperature'), None)
+        treatment.spo2 = to_int(form.get('spo2'))
+        treatment.weight = to_float(form.get('weight'), None)
 
+        treatment.items.clear()
+        for r in rows:
+            drug = Drug.query.filter(Drug.name.ilike(r['drug_name'])).first()
+            duration = to_int(r['duration_days'])
+            treatment.items.append(PrescriptionItem(
+                drug_id=drug.id if drug else None, drug_name=drug.name if drug else r['drug_name'][:120],
+                dosage=r['dosage'][:60] or None, frequency=r['frequency'][:60] or None, duration_days=duration,
+                quantity=to_int(r['quantity']), instructions=r['instructions'][:255] or None))
+        if warnings:
+            treatment.notes = ((treatment.notes or '') + '\n[Safety warnings reviewed by prescriber: '
+                               + '; '.join(warnings) + ']').strip()
+
+        from modules.lab import create_lab_order
+        for test_id in form.getlist('lab_tests'):
+            test = LabTest.query.get(to_int(test_id))
+            if test and not LabOrder.query.filter_by(appointment_id=appt.id, test_id=test.id).first():
+                create_lab_order(appt.patient, test, appointment=appt, doctor=doctor, commit=False)
+
+        if not was_completed:
+            appt_events.on_completed(appt, commit=False)
+        audit('UPDATE', 'treatment', appt.id, patient_id=appt.patient_id, detail='Treatment saved', commit=False)
         db.session.commit()
         flash('Treatment saved successfully.', 'success')
         return redirect(url_for('doctor_dashboard'))
 
-    return render_template('doctor/add_treatment.html', appointment=appt)
+    return render_template('doctor/add_treatment.html', appointment=appt, drugs=drugs, lab_tests=lab_tests,
+                           rows=rows, posted=None, warnings=warnings)
 
 
 @app.route('/doctor/appointment/<int:appointment_id>/update_history', methods=['GET', 'POST'])
@@ -776,12 +835,19 @@ def doctor_update_patient_history(appointment_id):
 @app.route('/doctor/patient/<int:patient_id>/history')
 @role_required('Doctor')
 def doctor_view_patient_history(patient_id):
-    # Doctors can view full medical history of a patient
+    # Doctors can view the history only of patients they treat
     patient = Patient.query.get_or_404(patient_id)
+    doctor = current_doctor()
+    if not doctor_has_care_relationship(doctor, patient.id):
+        flash('You can only view the records of patients under your care.', 'danger')
+        return redirect(url_for('doctor_dashboard'))
+    audit('VIEW', 'patient_history', patient.id, patient_id=patient.id)
     medical_records = patient.medical_records.order_by(MedicalRecord.recorded_date.desc()).all()
     treatments = Treatment.query.join(Appointment).filter(Appointment.patient_id == patient.id).order_by(Treatment.created_at.desc()).all()
     appointments = Appointment.query.filter_by(patient_id=patient.id).order_by(Appointment.appointment_date.desc()).all()
-    return render_template('doctor/patient_history.html', patient=patient, medical_records=medical_records, treatments=treatments, appointments=appointments)
+    lab_orders = patient.lab_orders.order_by(LabOrder.created_at.desc()).all()
+    return render_template('doctor/patient_history.html', patient=patient, medical_records=medical_records,
+                           treatments=treatments, appointments=appointments, lab_orders=lab_orders)
 
 
 @app.route('/doctor/availability', methods=['GET', 'POST'])
@@ -835,24 +901,26 @@ def doctor_manage_availability():
 @app.route('/patient/dashboard')
 @role_required('Patient')
 def patient_dashboard():
-    # Show departments, upcoming and past appointments for the logged-in patient
-    patient = Patient.query.filter_by(user_id=current_user.id).first()
+    # Show departments, upcoming and past appointments for the logged-in patient and their family
+    patient = current_patient()
+    ids = family_patient_ids(patient)
     departments = Department.query.all()
 
     today = date.today()
     upcoming = Appointment.query.filter(
-        Appointment.patient_id == patient.id,
+        Appointment.patient_id.in_(ids),
         Appointment.appointment_date >= today,
         Appointment.status == 'Booked'
-    ).order_by(Appointment.appointment_date.asc()).all()
+    ).order_by(Appointment.appointment_date.asc(), Appointment.appointment_time.asc()).all()
     past = Appointment.query.filter(
-        Appointment.patient_id == patient.id,
+        Appointment.patient_id.in_(ids),
         Appointment.appointment_date < today
     ).order_by(Appointment.appointment_date.desc()).all()
+    unpaid_invoices = billing_unpaid(ids)
 
     # Build doctor availability for next 7 days to show on dashboard
     end_date = today + timedelta(days=7)
-    doctors = Doctor.query.join(User).all()
+    doctors = Doctor.query.join(User).filter(User.is_active == True).all()
     doctors_availability = []
     for d in doctors:
         slots = DoctorAvailability.query.filter(
@@ -863,7 +931,15 @@ def patient_dashboard():
         ).order_by(DoctorAvailability.date.asc()).all()
         doctors_availability.append({'doctor': d, 'slots': slots})
 
-    return render_template('patient/patient_dashboard.html', departments=departments, upcoming=upcoming, past=past, doctors_availability=doctors_availability)
+    return render_template('patient/patient_dashboard.html', departments=departments, upcoming=upcoming, past=past,
+                           doctors_availability=doctors_availability, unpaid_invoices=unpaid_invoices,
+                           can_join_now=appt_events.can_join_now, patient=patient)
+
+
+def billing_unpaid(patient_ids):
+    from models import Invoice
+    return Invoice.query.filter(Invoice.patient_id.in_(patient_ids), Invoice.status == 'Unpaid') \
+        .order_by(Invoice.created_at.desc()).all()
 
 
 @app.route('/patient/profile', methods=['GET', 'POST'])
@@ -896,26 +972,61 @@ def patient_profile():
 @app.route('/patient/doctors')
 @role_required('Patient')
 def patient_doctors():
-    # List doctors filtered by department or search query
+    # List doctors filtered by department, name/specialization, symptom, language, fee and rating
+    from services.clinical import departments_for_symptom
     dept_id = request.args.get('department')
     q = request.args.get('q', '').strip()
+    symptom = request.args.get('symptom', '').strip()
+    language = request.args.get('language', '').strip()
+    max_fee = to_float(request.args.get('max_fee'), None)
+    min_rating = to_float(request.args.get('min_rating'), None)
+    sort = request.args.get('sort', 'name')
 
-    query = Doctor.query.join(User)
+    query = Doctor.query.join(User).filter(User.is_active == True)
     if dept_id:
-        query = query.filter(Doctor.department_id == int(dept_id))
+        query = query.filter(Doctor.department_id == to_int(dept_id, 0))
     if q:
         like_q = f"%{q}%"
         query = query.filter(or_(User.first_name.ilike(like_q), User.last_name.ilike(like_q), Doctor.specialization.ilike(like_q)))
+    suggested = []
+    if symptom:
+        suggested = departments_for_symptom(symptom)
+        if suggested:
+            query = query.join(Department, Doctor.department_id == Department.id).filter(Department.name.in_(suggested))
+    if language:
+        query = query.filter(Doctor.languages.ilike(f'%{language}%'))
+    if max_fee is not None:
+        query = query.filter(or_(Doctor.consultation_fee <= max_fee, Doctor.consultation_fee.is_(None)))
 
     doctors = query.all()
+    if min_rating:
+        doctors = [d for d in doctors if (d.average_rating or 0) >= min_rating]
+    if sort == 'fee':
+        doctors.sort(key=lambda d: d.consultation_fee or 0)
+    elif sort == 'rating':
+        doctors.sort(key=lambda d: d.average_rating or 0, reverse=True)
+    elif sort == 'experience':
+        doctors.sort(key=lambda d: d.experience_years or 0, reverse=True)
+    else:
+        doctors.sort(key=lambda d: (d.user.first_name or '').lower())
+
+    today = date.today()
+    next_slot = {}
+    for d in doctors:
+        slot = DoctorAvailability.query.filter(DoctorAvailability.doctor_id == d.id, DoctorAvailability.date >= today,
+                                               DoctorAvailability.is_available == True) \
+            .order_by(DoctorAvailability.date.asc()).first()
+        next_slot[d.id] = slot
     departments = Department.query.all()
-    return render_template('patient/doctors.html', doctors=doctors, departments=departments, q=q, dept_id=dept_id)
+    return render_template('patient/doctors.html', doctors=doctors, departments=departments, q=q, dept_id=dept_id,
+                           symptom=symptom, suggested=suggested, language=language, max_fee=max_fee,
+                           min_rating=min_rating, sort=sort, next_slot=next_slot)
 
 
 @app.route('/patient/doctor/<int:doctor_id>')
 @role_required('Patient')
 def patient_doctor_profile(doctor_id):
-    # Show full doctor profile and next 7 days availability
+    # Show full doctor profile, reviews and next 7 days availability
     doctor = Doctor.query.get_or_404(doctor_id)
     today = date.today()
     end_date = today + timedelta(days=7)
@@ -925,21 +1036,25 @@ def patient_doctor_profile(doctor_id):
         DoctorAvailability.date <= end_date,
         DoctorAvailability.is_available == True
     ).order_by(DoctorAvailability.date.asc(), DoctorAvailability.start_time.asc()).all()
-
-    return render_template('patient/doctor_profile.html', doctor=doctor, slots=slots)
+    reviews = Review.query.filter_by(doctor_id=doctor.id).order_by(Review.created_at.desc()).limit(20).all()
+    return render_template('patient/doctor_profile.html', doctor=doctor, slots=slots, reviews=reviews)
 
 
 @app.route('/patient/cancel/<int:appointment_id>', methods=['POST'])
 @role_required('Patient')
 def patient_cancel_appointment(appointment_id):
     appt = Appointment.query.get_or_404(appointment_id)
-    patient = Patient.query.filter_by(user_id=current_user.id).first()
-    if appt.patient_id != patient.id:
+    patient = current_patient()
+    if appt.patient_id not in family_patient_ids(patient):
         flash('Not authorized.', 'danger')
         return redirect(url_for('patient_dashboard'))
+    if appt.status != 'Booked':
+        flash('Only booked appointments can be cancelled.', 'warning')
+        return redirect(url_for('patient_dashboard'))
     appt.status = 'Cancelled'
+    outcome = appt_events.on_cancelled(appt, cancelled_by='patient', commit=False)
     db.session.commit()
-    flash('Appointment cancelled.', 'info')
+    flash('Appointment cancelled.' + (' Your payment has been refunded.' if outcome == 'refunded' else ''), 'info')
     return redirect(url_for('patient_dashboard'))
 
 
@@ -947,9 +1062,12 @@ def patient_cancel_appointment(appointment_id):
 @role_required('Patient')
 def patient_reschedule_appointment(appointment_id):
     appt = Appointment.query.get_or_404(appointment_id)
-    patient = Patient.query.filter_by(user_id=current_user.id).first()
-    if appt.patient_id != patient.id:
+    patient = current_patient()
+    if appt.patient_id not in family_patient_ids(patient):
         flash('Not authorized.', 'danger')
+        return redirect(url_for('patient_dashboard'))
+    if appt.status != 'Booked':
+        flash('Only booked appointments can be rescheduled.', 'warning')
         return redirect(url_for('patient_dashboard'))
 
     doctor = appt.doctor
@@ -971,11 +1089,13 @@ def patient_reschedule_appointment(appointment_id):
         appt.appointment_time = new_time
         appt.status = 'Booked'
         try:
-            db.session.commit()
+            db.session.flush()
         except IntegrityError:
             db.session.rollback()
             flash('This time slot was just booked by someone else. Please choose another slot.', 'danger')
             return redirect(url_for('patient_reschedule_appointment', appointment_id=appointment_id))
+        appt_events.on_rescheduled(appt, commit=False)
+        db.session.commit()
         flash('Appointment rescheduled.', 'success')
         return redirect(url_for('patient_dashboard'))
 
@@ -985,18 +1105,27 @@ def patient_reschedule_appointment(appointment_id):
 @app.route('/patient/history')
 @role_required('Patient')
 def patient_history():
-    patient = Patient.query.filter_by(user_id=current_user.id).first()
+    me = current_patient()
+    ids = family_patient_ids(me)
+    member_id = to_int(request.args.get('member'), me.id)
+    if member_id not in ids:
+        member_id = me.id
+    patient = Patient.query.get(member_id)
     medical_records = patient.medical_records.order_by(MedicalRecord.recorded_date.desc()).all()
     treatments = Treatment.query.join(Appointment).filter(Appointment.patient_id == patient.id).order_by(Treatment.created_at.desc()).all()
     appointments = Appointment.query.filter_by(patient_id=patient.id).order_by(Appointment.appointment_date.desc()).all()
-    return render_template('patient/history.html', patient=patient, medical_records=medical_records, treatments=treatments, appointments=appointments)
+    lab_orders = patient.lab_orders.order_by(LabOrder.created_at.desc()).all()
+    family = [me] + list(me.dependents)
+    return render_template('patient/history.html', patient=patient, medical_records=medical_records,
+                           treatments=treatments, appointments=appointments, lab_orders=lab_orders, family=family)
 
 
 @app.route('/patient/book/<int:doctor_id>', methods=['GET', 'POST'])
 @role_required('Patient')
 def patient_book_appointment(doctor_id):
     doctor = Doctor.query.get_or_404(doctor_id)
-    patient = Patient.query.filter_by(user_id=current_user.id).first()
+    me = current_patient()
+    family = [me] + list(me.dependents)
     form = AppointmentForm()
 
     # If a specific date is passed from the dashboard (e.g., ?date=2025-12-01),
@@ -1013,7 +1142,20 @@ def patient_book_appointment(doctor_id):
     if form.validate_on_submit():
         appointment_date = form.appointment_date.data
         appointment_time = form.appointment_time.data
-        reason = sanitize_input(form.reason.data)
+        reason = clean(form.reason.data, 500)
+        is_online = request.form.get('visit_type') == 'online'
+        for_patient_id = to_int(request.form.get('patient_id'), me.id)
+        if for_patient_id not in family_patient_ids(me):
+            flash('You can only book for yourself or your family members.', 'danger')
+            return redirect(url_for('patient_book_appointment', doctor_id=doctor_id))
+
+        if not doctor.user.is_active:
+            flash('This doctor is not accepting appointments.', 'danger')
+            return redirect(url_for('patient_doctors'))
+
+        if appointment_date == date.today() and appointment_time <= datetime.now().time():
+            flash('That time has already passed. Please choose a later slot.', 'danger')
+            return redirect(url_for('patient_book_appointment', doctor_id=doctor_id))
 
         if check_appointment_conflict(doctor_id, appointment_date, appointment_time):
             flash('This time slot is already booked.', 'danger')
@@ -1034,21 +1176,29 @@ def patient_book_appointment(doctor_id):
             return redirect(url_for('patient_book_appointment', doctor_id=doctor_id))
 
         appointment = Appointment(
-            patient_id=patient.id,
+            patient_id=for_patient_id,
             doctor_id=doctor_id,
             appointment_date=appointment_date,
             appointment_time=appointment_time,
             reason=reason,
-            status='Booked'
+            status='Booked',
+            is_online=is_online,
+            booked_by_user_id=current_user.id,
         )
         db.session.add(appointment)
         try:
-            db.session.commit()
+            db.session.flush()
         except IntegrityError:
             db.session.rollback()
             flash('This time slot was just booked by someone else. Please choose another slot.', 'danger')
             return redirect(url_for('patient_book_appointment', doctor_id=doctor_id))
 
+        invoice = appt_events.on_booked(appointment, commit=False)
+        db.session.commit()
+
+        if invoice.status == 'Unpaid':
+            flash('Appointment booked! Pay now to confirm, or pay at the hospital on arrival.', 'success')
+            return redirect(url_for('billing.invoice_detail', invoice_id=invoice.id))
         flash('Appointment booked successfully!', 'success')
         return redirect(url_for('patient_dashboard'))
 
@@ -1057,12 +1207,13 @@ def patient_book_appointment(doctor_id):
         DoctorAvailability.doctor_id == doctor_id,
         DoctorAvailability.date >= today,
         DoctorAvailability.is_available == True
-    ).all()
+    ).order_by(DoctorAvailability.date.asc()).all()
 
     return render_template('patient/book_appointment.html', 
         doctor=doctor, 
         available_dates=available_dates,
-        form=form
+        form=form,
+        family=family,
     )
 
 

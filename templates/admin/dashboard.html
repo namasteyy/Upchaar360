@@ -147,7 +147,7 @@
               <ul class="dropdown-menu dropdown-menu-end border-0 shadow">
                 <li><a class="dropdown-item" href="{{ url_for('admin_edit_doctor', doctor_id=d.id) }}">Edit</a></li>
                 <li>
-                  <form method="post" action="{{ url_for('admin_toggle_user', user_type='doctor', user_id=d.id) }}">
+                  <form method="post" action="{{ url_for('admin_toggle_user', user_type='doctor', user_id=d.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="dropdown-item">{{ 'Unblock' if not d.user.is_active else 'Block' }}</button>
                   </form>
                 </li>
@@ -191,7 +191,7 @@
               <ul class="dropdown-menu dropdown-menu-end border-0 shadow">
                 <li><a class="dropdown-item" href="{{ url_for('admin_edit_patient', patient_id=p.id) }}">Edit</a></li>
                 <li>
-                  <form method="post" action="{{ url_for('admin_toggle_user', user_type='patient', user_id=p.id) }}">
+                  <form method="post" action="{{ url_for('admin_toggle_user', user_type='patient', user_id=p.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button class="dropdown-item">{{ 'Unblock' if not p.user.is_active else 'Block' }}</button>
                   </form>
                 </li>

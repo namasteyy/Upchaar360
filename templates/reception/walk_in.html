@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, csrf %}
+{% block title %}Walk-in registration{% endblock %}
+{% block content %}
+{% call page_header('Walk-in registration', 'Find an existing patient or register a new one, then book a slot for today.', 'fa-person-walking') %}{% endcall %}
+<form method="get" class="row g-2 mb-3"><div class="col-md-6"><input name="q" value="{{ q }}" class="form-control" placeholder="Search by phone, name or email"></div><div class="col-md-2 d-grid"><button class="btn btn-outline-primary">Search</button></div></form>
+<form method="post">{{ csrf() }}
+<div class="row g-4">
+    <div class="col-lg-6"><div class="card shadow-sm border-0"><div class="card-body">
+        <h6>Patient</h6>
+        {% if matches %}
+        <div class="list-group mb-3">
+            {% for p in matches %}<label class="list-group-item"><input class="form-check-input me-2" type="radio" name="patient_id" value="{{ p.id }}">{{ p.full_name }} <small class="text-muted">· ID {{ p.id }} · {{ p.user.phone or '' }}{% if p.date_of_birth %} · {{ p.date_of_birth }}{% endif %}</small></label>{% endfor %}
+            <label class="list-group-item"><input class="form-check-input me-2" type="radio" name="patient_id" value="" checked>New patient</label>
+        </div>
+        {% elif q %}<p class="small text-muted">No match for "{{ q }}". Register a new patient below.</p>{% endif %}
+        <div class="row g-2">
+            <div class="col-6"><input name="first_name" class="form-control" placeholder="First name"></div>
+            <div class="col-6"><input name="last_name" class="form-control" placeholder="Last name"></div>
+            <div class="col-6"><input name="phone" class="form-control" placeholder="Phone"></div>
+            <div class="col-6"><select name="gender" class="form-select"><option value="">Gender</option><option>Male</option><option>Female</option><option>Other</option></select></div>
+            <div class="col-12"><input name="email" type="email" class="form-control" placeholder="Email (optional - lets them log in later)"></div>
+        </div>
+    </div></div></div>
+    <div class="col-lg-6"><div class="card shadow-sm border-0"><div class="card-body">
+        <h6>Appointment today</h6>
+        <div class="mb-2"><select name="doctor_id" id="doctorSel" class="form-select" required>
+            <option value="">Choose doctor</option>
+            {% for d in doctors %}<option value="{{ d.id }}" {% if not times[d.id] %}disabled{% endif %}>{{ d.full_name }} - {{ d.specialization }} {% if not times[d.id] %}(no free slots){% endif %}</option>{% endfor %}
+        </select></div>
+        <div class="mb-2"><select name="appointment_time" id="timeSel" class="form-select" required><option value="">Choose time</option></select></div>
+        <div class="mb-3"><input name="reason" class="form-control" placeholder="Reason for visit"></div>
+        <button class="btn btn-primary w-100 rounded-pill">Book &amp; issue token</button>
+    </div></div></div>
+</div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const freeTimes = {{ times | tojson }};
+document.getElementById('doctorSel').addEventListener('change', function () {
+    const sel = document.getElementById('timeSel');
+    sel.innerHTML = '<option value="">Choose time</option>';
+    (freeTimes[this.value] || []).forEach(t => sel.add(new Option(t, t)));
+});
+</script>
+{% endblock %}

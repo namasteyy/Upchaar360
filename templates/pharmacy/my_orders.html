@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money %}
+{% block title %}Medicine orders{% endblock %}
+{% block content %}
+{% call page_header('Medicine orders', 'Order from any prescription on your history page.', 'fa-truck-medical') %}{% endcall %}
+{% for o in orders %}
+<div class="card shadow-sm border-0 mb-3"><div class="card-body">
+    <div class="d-flex justify-content-between flex-wrap gap-2">
+        <div><strong>Order #{{ o.id }}</strong> <small class="text-muted">· {{ o.created_at.strftime('%d %b %Y') }} · {{ o.patient.user.first_name }} · {{ o.delivery_type }}</small></div>
+        <div>{{ status_badge(o.status) }} {% if o.invoice %}{{ status_badge(o.invoice.status) }}{% endif %}</div>
+    </div>
+    <div class="small mt-2">{% for i in o.items %}{{ i.drug.name }} x {{ i.quantity }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+    {% if o.status != 'Cancelled' %}
+    <div class="d-flex gap-1 mt-3">{% for step in flow if not (o.delivery_type == 'Pickup' and step == 'Out for delivery') %}<div class="flex-fill text-center small"><div class="rounded-pill mb-1 {{ 'bg-primary' if flow.index(o.status) >= flow.index(step) else 'bg-light' }}" style="height:6px"></div>{{ step }}</div>{% endfor %}</div>
+    {% endif %}
+    {% if o.invoice and o.invoice.status == 'Unpaid' %}<a href="{{ url_for('billing.invoice_detail', invoice_id=o.invoice_id) }}" class="btn btn-sm btn-primary rounded-pill mt-3">Pay {{ money(o.invoice.total) }}</a>{% endif %}
+</div></div>
+{% else %}
+<div class="card shadow-sm border-0"><div class="card-body text-center text-muted py-5">No medicine orders yet.</div></div>
+{% endfor %}
+{% endblock %}

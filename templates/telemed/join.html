@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header %}
+{% block title %}Video consultation{% endblock %}
+{% block content %}
+{% call page_header('Video consultation', (appt.doctor.full_name if role == 'patient' else appt.patient.full_name) ~ ' · ' ~ appt.appointment_date.strftime('%a %d %b') ~ ' at ' ~ appt.appointment_time.strftime('%H:%M'), 'fa-video') %}{% endcall %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4 text-center">
+                {% if open_now %}
+                <i class="fa-solid fa-video fa-3x text-primary mb-3"></i>
+                <h4>Your consultation room is open</h4>
+                <p class="text-muted">The call opens in a new tab. Allow camera and microphone access when your browser asks.</p>
+                <a href="{{ appt.meeting_link }}" target="_blank" rel="noopener" class="btn btn-primary btn-lg rounded-pill px-5">Join video call</a>
+                {% if role == 'doctor' %}
+                <div class="mt-4"><a href="{{ url_for('doctor_add_treatment', appointment_id=appt.id) }}" class="btn btn-outline-success rounded-pill">Write prescription</a></div>
+                {% endif %}
+                {% elif appt.status != 'Booked' %}
+                <i class="fa-solid fa-circle-info fa-3x text-muted mb-3"></i>
+                <h4>This consultation is {{ appt.status|lower }}</h4>
+                {% else %}
+                <i class="fa-regular fa-clock fa-3x text-muted mb-3"></i>
+                <h4>The room opens at {{ opens.strftime('%H:%M on %d %b') }}</h4>
+                <p class="text-muted">You can join from 15 minutes before the start until {{ closes.strftime('%H:%M') }}.</p>
+                {% endif %}
+                <hr>
+                <ul class="text-start small text-muted mb-0">
+                    <li>Use a quiet, well-lit place and a stable internet connection.</li>
+                    <li>Keep previous reports and your current medicines nearby.</li>
+                    <li>Video consultations are not for emergencies. In an emergency call 108.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

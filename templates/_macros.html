@@ -1,0 +1,29 @@
+{% macro page_header(title, subtitle=None, icon=None) -%}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-2">
+    <div>
+        <h2 class="fw-light mb-1">{% if icon %}<i class="fa-solid {{ icon }} text-primary me-2"></i>{% endif %}{{ title }}</h2>
+        {% if subtitle %}<p class="text-muted mb-0">{{ subtitle }}</p>{% endif %}
+    </div>
+    <div class="d-flex flex-wrap gap-2">{{ caller() if caller else '' }}</div>
+</div>
+{%- endmacro %}
+
+{% macro status_badge(status) -%}
+{% set colors = {
+  'Booked': 'primary', 'Completed': 'success', 'Cancelled': 'secondary', 'No-Show': 'warning',
+  'Paid': 'success', 'Unpaid': 'warning', 'Refunded': 'info', 'Void': 'secondary',
+  'Ordered': 'primary', 'Sample Collected': 'info', 'Processing': 'warning',
+  'Placed': 'primary', 'Confirmed': 'info', 'Packed': 'info', 'Out for delivery': 'warning', 'Delivered': 'success',
+  'Admitted': 'primary', 'Discharged': 'success', 'Available': 'success', 'Occupied': 'danger',
+  'Cleaning': 'warning', 'Maintenance': 'secondary', 'Normal': 'success', 'Abnormal': 'warning', 'Critical': 'danger',
+  'Captured': 'success', 'Failed': 'danger', 'Created': 'secondary'} %}
+<span class="badge bg-{{ colors.get(status, 'secondary') }} bg-opacity-10 text-{{ colors.get(status, 'secondary') }} border border-{{ colors.get(status, 'secondary') }} border-opacity-25">{{ status }}</span>
+{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
+
+{% macro money(v) -%}&#8377;{{ '%.2f'|format(v or 0) }}{%- endmacro %}
+
+{% macro stars(rating) -%}
+{% if rating %}<span class="text-warning" title="{{ rating }} / 5">{% for i in range(1, 6) %}<i class="fa-{{ 'solid' if rating >= i - 0.25 else 'regular' }} fa-star"></i>{% endfor %}</span> <small class="text-muted">{{ rating }}</small>{% else %}<small class="text-muted">No ratings yet</small>{% endif %}
+{%- endmacro %}

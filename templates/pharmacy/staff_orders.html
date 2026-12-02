@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import page_header, status_badge, money, csrf %}
+{% block title %}Pharmacy orders{% endblock %}
+{% block content %}
+{% call page_header('Pharmacy orders', None, 'fa-prescription-bottle-medical') %}
+<a class="btn btn-outline-secondary rounded-pill" href="{{ url_for('pharmacy.inventory') }}">Inventory</a>
+{% endcall %}
+{% if low_stock %}<div class="alert alert-warning"><i class="fa-solid fa-triangle-exclamation me-2"></i><strong>Low stock:</strong> {% for d in low_stock %}{{ d.name }} ({{ d.stock }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<ul class="nav nav-pills mb-3">{% for s in ['open', 'Delivered', 'Cancelled', ''] %}<li class="nav-item"><a class="nav-link {% if status == s %}active{% endif %}" href="?status={{ s }}">{{ {'open': 'Open', '': 'All'}.get(s, s) }}</a></li>{% endfor %}</ul>
+<div class="card shadow-sm border-0"><div class="table-responsive"><table class="table align-middle mb-0">
+<thead class="table-light"><tr><th>#</th><th>Placed</th><th>Patient</th><th>Items</th><th>Prescriber</th><th>Delivery</th><th>Total</th><th>Status</th><th></th></tr></thead>
+<tbody>
+{% for o in orders %}
+<tr>
+<td>{{ o.id }}</td><td>{{ o.created_at.strftime('%d %b %H:%M') }}</td><td>{{ o.patient.full_name }}<div class="small text-muted">{{ o.patient.user.phone or '' }}</div></td>
+<td class="small">{% for i in o.items %}{{ i.drug.name }} x {{ i.quantity }}<br>{% endfor %}</td>
+<td class="small">{{ o.treatment.appointment.doctor.full_name if o.treatment }}</td>
+<td class="small">{{ o.delivery_type }}{% if o.delivery_address %}<div class="text-muted">{{ o.delivery_address }}</div>{% endif %}</td>
+<td>{{ money(o.invoice.total if o.invoice else o.total) }} {% if o.invoice %}{{ status_badge(o.invoice.status) }}{% endif %}</td>
+<td>{{ status_badge(o.status) }}</td>
+<td class="text-nowrap">
+    {% if o.status not in ['Delivered', 'Cancelled'] %}
+    <form method="post" action="{{ url_for('pharmacy.update_status', order_id=o.id) }}" class="d-inline">{{ csrf() }}<button name="action" value="advance" class="btn btn-sm btn-primary">Next step</button></form>
+    {% if o.invoice and o.invoice.status == 'Unpaid' %}<a href="{{ url_for('billing.invoice_detail', invoice_id=o.invoice_id) }}" class="btn btn-sm btn-outline-success">Payment</a>{% endif %}
+    <form method="post" action="{{ url_for('pharmacy.update_status', order_id=o.id) }}" class="d-inline" onsubmit="return confirm('Cancel order?')">{{ csrf() }}<button name="action" value="cancel" class="btn btn-sm btn-outline-danger">Cancel</button></form>
+    {% endif %}
+</td>
+</tr>
+{% else %}<tr><td colspan="9" class="text-center text-muted py-5">No orders.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}
