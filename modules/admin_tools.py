@@ -140,7 +140,7 @@ def analytics():
     beds_total = Bed.query.count()
     beds_occupied = Bed.query.filter_by(status='Occupied').count()
     done_labs = LabOrder.query.filter(LabOrder.completed_at.isnot(None), LabOrder.created_at >= since).all()
-    lab_tat = round(sum((o.completed_at - o.created_at).total_seconds() for o in done_labs) / 3600 / len(done_labs), 1) \
+    lab_tat = round(max(0.0, sum((o.completed_at - o.created_at).total_seconds() for o in done_labs) / 3600 / len(done_labs)), 1) \
         if done_labs else None
 
     return render_template('admin/analytics.html',

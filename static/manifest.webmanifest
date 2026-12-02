@@ -1,6 +1,6 @@
 {
-  "name": "hospital+",
-  "short_name": "hospital+",
+  "name": "Upchaar360",
+  "short_name": "Upchaar360",
   "description": "Book doctors, video consultations, lab tests, medicines and your health records.",
   "start_url": "/dashboard",
   "scope": "/",

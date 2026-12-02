@@ -15,7 +15,7 @@ JOIN_LATE_MINUTES = 60
 
 def new_meeting_link():
     base = os.environ.get('VIDEO_BASE_URL', 'https://meet.jit.si').rstrip('/')
-    return f'{base}/hospitalplus-{secrets.token_urlsafe(12)}'
+    return f'{base}/upchaar360-{secrets.token_urlsafe(12)}'
 
 
 def appointment_start(appt):

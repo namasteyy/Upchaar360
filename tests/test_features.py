@@ -111,7 +111,7 @@ def test_online_booking_creates_invoice_link_and_notifications(env):
     c = client_for(app, 'pat@test.local')
     resp = book(c, d['doctor_id'], online=True)
     appt = latest_appt(d['patient_id'])
-    assert appt.is_online and appt.meeting_link.startswith('https://meet.jit.si/hospitalplus-')
+    assert appt.is_online and appt.meeting_link.startswith('https://meet.jit.si/upchaar360-')
     inv = Invoice.query.filter_by(appointment_id=appt.id).one()
     assert inv.total == 500 and inv.status == 'Unpaid'
     assert resp.headers['Location'].endswith(f'/billing/invoices/{inv.id}')

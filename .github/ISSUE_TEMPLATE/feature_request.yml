@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea for Upchaar360
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Patient portal, Doctor workflow, Front desk, Pharmacy, Laboratory, In-patients, Billing, Admin & analytics, Other]

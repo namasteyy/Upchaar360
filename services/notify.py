@@ -82,10 +82,10 @@ def notify(user, title, body='', link=None, email=True, sms=False, commit=True):
     n = Notification(user_id=user.id, title=title[:150], body=body, link=link)
     db.session.add(n)
     if email:
-        text = body + (f'\n\nOpen: {absolute_link(link)}' if link else '') + '\n\n- hospital+'
-        n.email_sent = send_email(user.email, f'hospital+ | {title}', text)
+        text = body + (f'\n\nOpen: {absolute_link(link)}' if link else '') + '\n\n- Upchaar360'
+        n.email_sent = send_email(user.email, f'Upchaar360 | {title}', text)
     if sms:
-        send_sms(user.phone, f'hospital+: {title}. {body}'[:300])
+        send_sms(user.phone, f'Upchaar360: {title}. {body}'[:300])
     if commit:
         db.session.commit()
     return n

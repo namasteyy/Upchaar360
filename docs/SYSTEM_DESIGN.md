@@ -1,4 +1,4 @@
-# hospital+ — System Design for a Top-Class Hospital Management System
+# Upchaar360 — System Design for a Top-Class Hospital Management System
 
 > **Status:** Target architecture (v2). It builds on the existing Flask app in this repo (`app.py`, `api.py`, `models.py`) and describes how to grow it into a production-grade, multi-hospital platform.
 >

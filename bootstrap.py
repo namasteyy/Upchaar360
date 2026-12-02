@@ -190,7 +190,7 @@ DEFAULT_WARDS = [
     ('ICU', 'ICU', 12000, 4),
 ]
 DEFAULT_PLANS = [
-    ('hospital+ Care Membership', 'CARE10', 'Membership', None, 10, 'consultation,lab,pharmacy'),
+    ('Upchaar360 Care Membership', 'CARE10', 'Membership', None, 10, 'consultation,lab,pharmacy'),
     ('Corporate Wellness (Demo Corp)', 'DEMOCORP', 'Corporate', 'Demo Corp Pvt Ltd', 20, 'consultation,lab'),
 ]
 
@@ -251,4 +251,4 @@ def auto_upgrade(app):
         except Exception:
             # Another instance may be upgrading at the same moment; never block startup on this.
             db.session.rollback()
-            logging.getLogger(__name__).exception('Automatic database upgrade failed; run /setup-db or db_init.py')
+            logging.getLogger(__name__).exception('Automatic database upgrade failed; run /setup-db or scripts/db_init.py')

@@ -22,7 +22,7 @@
         </div></div>
     </div>
     <div class="col-lg-6">
-        <div class="card shadow-sm border-0"><div class="card-header bg-white fw-semibold">Plans accepted at hospital+</div>
+        <div class="card shadow-sm border-0"><div class="card-header bg-white fw-semibold">Plans accepted at Upchaar360</div>
         <ul class="list-group list-group-flush">
             {% for p in plans %}<li class="list-group-item"><strong>{{ p.name }}</strong> <span class="badge bg-light text-dark border">{{ p.kind }}</span><div class="small text-muted">{{ p.discount_percent|int }}% off {{ p.covers.replace(',', ', ') }}{% if p.company_name %} · {{ p.company_name }}{% endif %}</div></li>{% endfor %}
         </ul></div>

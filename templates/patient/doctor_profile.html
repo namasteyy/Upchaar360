@@ -5,7 +5,7 @@
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="card shadow-sm border-0 mb-4"><div class="card-body p-4">
-            <h2 class="fw-light mb-1">{{ doctor.full_name }} {% if doctor.is_verified %}<i class="fa-solid fa-circle-check text-primary fs-5" title="Licence verified by hospital+"></i>{% endif %}</h2>
+            <h2 class="fw-light mb-1">{{ doctor.full_name }} {% if doctor.is_verified %}<i class="fa-solid fa-circle-check text-primary fs-5" title="Licence verified by Upchaar360"></i>{% endif %}</h2>
             <p class="text-muted">{{ doctor.specialization }}{% if doctor.department %} · {{ doctor.department.name }}{% endif %}</p>
             <div class="mb-3">{{ stars(doctor.average_rating) }} {% if doctor.review_count %}<small class="text-muted">from {{ doctor.review_count }} review{{ 's' if doctor.review_count != 1 }}</small>{% endif %}</div>
             <p class="mb-1"><strong>Qualification:</strong> {{ doctor.qualification or '-' }}</p>

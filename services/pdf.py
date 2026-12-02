@@ -31,7 +31,7 @@ class _Doc(FPDF):
     def header(self):
         self.set_font('Helvetica', 'B', 18)
         self.set_text_color(*BRAND)
-        self.cell(0, 9, 'hospital+', new_x='LMARGIN', new_y='NEXT')
+        self.cell(0, 9, 'Upchaar360', new_x='LMARGIN', new_y='NEXT')
         self.set_font('Helvetica', '', 9)
         self.set_text_color(110, 110, 110)
         self.cell(0, 5, _t(self.doc_title), new_x='LMARGIN', new_y='NEXT')

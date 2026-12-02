@@ -22,7 +22,7 @@
 
 {% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{%- endmacro %}
 
-{% macro money(v) -%}&#8377;{{ '%.2f'|format(v or 0) }}{%- endmacro %}
+{% macro money(v) -%}&#8377;{{ '{:,.2f}'.format(v or 0) }}{%- endmacro %}
 
 {% macro stars(rating) -%}
 {% if rating %}<span class="text-warning" title="{{ rating }} / 5">{% for i in range(1, 6) %}<i class="fa-{{ 'solid' if rating >= i - 0.25 else 'regular' }} fa-star"></i>{% endfor %}</span> <small class="text-muted">{{ rating }}</small>{% else %}<small class="text-muted">No ratings yet</small>{% endif %}

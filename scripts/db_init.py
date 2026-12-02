@@ -5,7 +5,7 @@ This script programmatically creates all database tables and seeds initial data.
 Run this script to set up the database without using any manual DB browser.
 
 Usage:
-    python db_init.py
+    python scripts/db_init.py
 
 Features:
 - Creates all database tables
@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, time
 from werkzeug.security import generate_password_hash
 
 # Add current directory to path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import app, db
 from models import (

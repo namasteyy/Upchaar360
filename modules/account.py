@@ -48,7 +48,7 @@ def forgot_password():
         dev_link = None
         if user and user.is_active and not email.endswith('@' + PLACEHOLDER_EMAIL_DOMAIN):
             link = url_for('account.reset_password', token=make_reset_token(user), _external=True)
-            sent = send_email(user.email, 'hospital+ | Reset your password',
+            sent = send_email(user.email, 'Upchaar360 | Reset your password',
                               f'Hi {user.first_name},\n\nReset your password within 1 hour:\n{link}\n\n'
                               'If you did not ask for this, ignore this email.')
             if not sent and not is_production():

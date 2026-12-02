@@ -99,7 +99,7 @@ document.getElementById('rzpPay').addEventListener('click', async function () {
     const form = document.getElementById('rzpVerify');
     new Razorpay({
         key: '{{ razorpay_key }}', amount: data.amount, currency: data.currency, order_id: data.order_id,
-        name: 'hospital+', description: 'Invoice {{ inv.number }}',
+        name: 'Upchaar360', description: 'Invoice {{ inv.number }}',
         prefill: {name: '{{ inv.patient.full_name }}', contact: '{{ inv.patient.user.phone or '' }}'},
         theme: {color: '#2563eb'},
         handler: function (r) {

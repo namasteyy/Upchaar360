@@ -34,7 +34,7 @@
             <div class="d-flex align-items-center mb-3 mb-md-0">
               <div class="bg-primary bg-opacity-10 text-primary rounded-3 p-3 me-3 text-center"
                 style="min-width: 80px;">
-                <h5 class="mb-0 fw-bold">{{ appt.appointment_time.strftime('%H:%M') }}</h5>
+                <h5 class="mb-0 fw-bold text-nowrap">{{ appt.appointment_time.strftime('%H:%M') }}</h5>
               </div>
               <div>
                 <h6 class="mb-1 fw-bold">{{ appt.patient.user.first_name }} {{ appt.patient.user.last_name }}

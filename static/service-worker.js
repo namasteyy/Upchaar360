@@ -1,6 +1,6 @@
-// hospital+ service worker: caches static assets and shows an offline page.
+// Upchaar360 service worker: caches static assets and shows an offline page.
 // Pages with patient data are never cached (network-only), so nothing sensitive stays on the device.
-const CACHE = 'hospitalplus-v1';
+const CACHE = 'upchaar360-v1';
 const OFFLINE_URL = '/static/offline.html';
 const PRECACHE = [OFFLINE_URL, '/static/css/style.css', '/static/icons/icon-192.png'];
 
