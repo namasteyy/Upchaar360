@@ -638,7 +638,7 @@ flowchart LR
 |---|---|---|---|---|
 | 1 | `/setup-db` is publicly reachable and runs `create_all()` plus seeding | `app.py:113` | Anyone can trigger DB initialization | Remove the route; use a CLI command (`flask db upgrade`, `flask seed`) |
 | 2 | `SECRET_KEY` falls back to a hard-coded value | `config.py:4` | Session forgery if the env var is missing | Fail fast when unset in production |
-| 3 | Login redirects to an unvalidated `next` parameter | `app.py:193` | Open redirect / phishing | Allow only relative internal paths |
+| 3 | Login redirects to an unvalidated `next` parameter | `app.py:192` | Open redirect / phishing | Allow only relative internal paths |
 | 4 | Default admin credentials are published in the README | `README.md` | Account takeover on any deployment | Generate on first run or force a password change; remove from docs |
 | 5 | Unique constraint `(doctor_id, date, time)` includes cancelled rows, while the conflict check only looks at `Booked` | `models.py` `Appointment`, `app.py:70` | A cancelled slot can never be re-booked; users see "just booked by someone else" | Partial unique index `WHERE status NOT IN ('Cancelled','No-Show')` (see §6.2) |
 | 6 | Hard delete of patients/doctors | `app.py:575` | Loss of medico-legal records | Soft delete / deactivate; keep clinical data |
