@@ -1,4 +1,4 @@
-from flask import Flask, render_template, redirect, url_for, flash, request, make_response
+from flask import Flask, render_template, redirect, url_for, flash, request, make_response, abort
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
@@ -8,6 +8,9 @@ from sqlalchemy.exc import IntegrityError
 import csv
 from io import StringIO
 from markupsafe import escape
+import hmac
+import os
+from urllib.parse import urlparse
 
 from models import db, User, Role, Patient, Doctor, Department, Appointment, Treatment, DoctorAvailability, MedicalRecord
 from config import Config
@@ -110,59 +113,47 @@ class AppointmentForm(FlaskForm):
 
 
 # --------------------- Setup Route (Run once on Vercel) ---------------------
+def is_safe_redirect_target(target):
+    """Allow only relative, same-site paths such as '/patient/dashboard'."""
+    if not target:
+        return False
+    target = target.strip()
+    if not target.startswith('/') or target.startswith('//') or '\\' in target:
+        return False
+    parsed = urlparse(target)
+    return not parsed.scheme and not parsed.netloc
+
+
 @app.route('/setup-db')
 def setup_db():
+    """One-time database setup for hosts without a shell (e.g. Vercel).
+
+    Disabled unless the SETUP_TOKEN environment variable is set, and requires
+    ?token=<SETUP_TOKEN> (or an X-Setup-Token header). Unset SETUP_TOKEN afterwards.
+    """
+    expected = os.environ.get('SETUP_TOKEN')
+    supplied = request.args.get('token') or request.headers.get('X-Setup-Token') or ''
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        abort(404)
+
+    from bootstrap import bootstrap_all
     try:
-        # Check if we are using SQLite or Postgres
-        is_postgres = app.config['SQLALCHEMY_DATABASE_URI'].startswith('postgresql')
-        print(f"Initializing database. Connection type: {'PostgreSQL' if is_postgres else 'SQLite'}")
-        
-        db.create_all()
-        
-        # Also create initial roles if they don't exist
-        from models import Role
-        roles = ['Admin', 'Doctor', 'Patient']
-        for r_name in roles:
-            try:
-                if not Role.query.filter_by(name=r_name).first():
-                    db.session.add(Role(name=r_name))
-            except Exception:
-                db.session.rollback()
-                db.session.add(Role(name=r_name))
-                
-        db.session.commit()
-        
-        # Create initial admin user if it doesn't exist
-        from models import User, Admin
-        admin_email = 'jannu@gmail.com'
-        if not User.query.filter_by(email=admin_email).first():
-            admin_user = User(
-                email=admin_email,
-                password=generate_password_hash('admin123'),
-                first_name='Admin',
-                last_name='User',
-                is_active=True
-            )
-            admin_user.roles.append(Role.query.filter_by(name='Admin').first())
-            db.session.add(admin_user)
-            db.session.flush()
-            
-            admin_profile = Admin(user_id=admin_user.id, is_super_admin=True)
-            db.session.add(admin_profile)
-            db.session.commit()
-        
-        # Seed default departments
-        from models import Department
-        depts = ['General medicine', 'Cardiology', 'Neurology', 'Pediatrics', 'Orthopedics']
-        for d_name in depts:
-            if not Department.query.filter_by(name=d_name).first():
-                db.session.add(Department(name=d_name, description=f"{d_name} department"))
-        db.session.commit()
-            
-        return "Database tables, roles, and Admin user (jannu@gmail.com) created successfully! Use 'admin123' to login."
-    except Exception as e:
+        email, generated = bootstrap_all()
+    except Exception:
         db.session.rollback()
-        return f"Error creating database: {str(e)} <br><br> Check your DATABASE_URL in Vercel settings."
+        app.logger.exception('Database setup failed')
+        return 'Database setup failed. Check the server logs and DATABASE_URL.', 500
+
+    message = f'Database ready. Admin account: {escape(email)}.'
+    if generated:
+        message += (f' Generated admin password (shown once, change it after login): '
+                    f'<code>{escape(generated)}</code>')
+    else:
+        message += ' Existing admin password was left unchanged.'
+    message += ' Remove SETUP_TOKEN from your environment now.'
+    resp = make_response(message)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 # --------------------- Core Routes ---------------------
 @app.route('/')
@@ -190,7 +181,7 @@ def login():
             if user.is_active:
                 login_user(user, remember=form.remember.data)
                 next_page = request.args.get('next')
-                if next_page:
+                if is_safe_redirect_target(next_page):
                     return redirect(next_page)
                 else:
                     return redirect(url_for('dashboard'))
@@ -573,35 +564,45 @@ def admin_toggle_user(user_type, user_id):
 @app.route('/admin/delete_user/<string:user_type>/<int:user_id>', methods=['POST'])
 @role_required('Admin')
 def admin_delete_user(user_type, user_id):
-    # Attempt to safely delete a doctor or patient only if no linked appointments exist
+    """Delete a doctor or patient only when they have no clinical data.
+
+    Anyone with appointments or medical records must be deactivated instead,
+    so medico-legal records are never lost.
+    """
+    back = redirect(request.referrer or url_for('admin_dashboard'))
     if user_type == 'doctor':
         doctor = Doctor.query.get_or_404(user_id)
-        appt_count = Appointment.query.filter_by(doctor_id=doctor.id).count()
-        if appt_count > 0:
-            flash('Cannot delete doctor with existing appointments. Consider blacklisting instead.', 'danger')
-            return redirect(request.referrer or url_for('admin_dashboard'))
+        if Appointment.query.filter_by(doctor_id=doctor.id).count() > 0:
+            flash('Cannot delete a doctor with appointment history. Deactivate the account instead.', 'danger')
+            return back
         user = doctor.user
+        DoctorAvailability.query.filter_by(doctor_id=doctor.id).delete()
+        Department.query.filter_by(head_doctor_id=doctor.id).update({'head_doctor_id': None})
         db.session.delete(doctor)
-        # delete user only if no other profiles tied
-        db.session.delete(user)
-        db.session.commit()
-        flash('Doctor deleted successfully.', 'success')
-        return redirect(request.referrer or url_for('admin_dashboard'))
+        label = 'Doctor'
     elif user_type == 'patient':
         patient = Patient.query.get_or_404(user_id)
-        appt_count = Appointment.query.filter_by(patient_id=patient.id).count()
-        if appt_count > 0:
-            flash('Cannot delete patient with existing appointments. Consider blacklisting instead.', 'danger')
-            return redirect(request.referrer or url_for('admin_dashboard'))
+        if (Appointment.query.filter_by(patient_id=patient.id).count() > 0
+                or MedicalRecord.query.filter_by(patient_id=patient.id).count() > 0):
+            flash('Cannot delete a patient with appointments or medical records. Deactivate the account instead.', 'danger')
+            return back
         user = patient.user
         db.session.delete(patient)
-        db.session.delete(user)
-        db.session.commit()
-        flash('Patient deleted successfully.', 'success')
-        return redirect(request.referrer or url_for('admin_dashboard'))
+        label = 'Patient'
     else:
         flash('Invalid user type for deletion.', 'danger')
-        return redirect(request.referrer or url_for('admin_dashboard'))
+        return back
+
+    user.roles.clear()
+    db.session.delete(user)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash(f'{label} is still linked to other records. Deactivate the account instead.', 'danger')
+        return back
+    flash(f'{label} deleted successfully.', 'success')
+    return back
 
 
 @app.route('/admin/export/appointments')
@@ -969,7 +970,12 @@ def patient_reschedule_appointment(appointment_id):
         appt.appointment_date = new_date
         appt.appointment_time = new_time
         appt.status = 'Booked'
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash('This time slot was just booked by someone else. Please choose another slot.', 'danger')
+            return redirect(url_for('patient_reschedule_appointment', appointment_id=appointment_id))
         flash('Appointment rescheduled.', 'success')
         return redirect(url_for('patient_dashboard'))
 
@@ -1079,30 +1085,13 @@ def internal_error(error):
 
 # --------------------- Admin Setup ---------------------
 def create_admin_and_roles():
+    from bootstrap import bootstrap_all
     with app.app_context():
-        db.create_all()
-        roles_list = ['Admin', 'Doctor', 'Patient']
-        for role_name in roles_list:
-            if not Role.query.filter_by(name=role_name).first():
-                db.session.add(Role(name=role_name))
-        db.session.commit()
-
-        admin_email = 'jannu@gmail.com'
-        admin = User.query.filter_by(email=admin_email).first()
-        admin_role = Role.query.filter_by(name='Admin').first()
-
-        # Create or update admin
-        if not admin:
-            admin_password = generate_password_hash('admin123')
-            admin = User(email=admin_email, password=admin_password,
-                         first_name='Admin', last_name='User')
-            admin.roles.append(admin_role)
-            db.session.add(admin)
-        elif admin_role not in admin.roles:
-            admin.roles.append(admin_role)
-
-        db.session.commit()
-        print(f"✅ Admin ensured: {admin_email} / admin123")
+        email, generated = bootstrap_all()
+        if generated:
+            print(f"Admin created: {email} / generated password: {generated}  (change it after login)")
+        else:
+            print(f"Admin ensured: {email} (password unchanged)")
 
 
 # --------------------- Run App ---------------------

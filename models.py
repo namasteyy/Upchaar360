@@ -26,7 +26,7 @@ Relationships:
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin
 from datetime import datetime
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import Index, text
 
 # initializing sqlalchemy
 db = SQLAlchemy()
@@ -174,8 +174,15 @@ class Patient(db.Model):
 class Appointment(db.Model):
     """Appointment booking system"""
     __tablename__ = 'appointment'
+    # Only active appointments occupy a slot, so a cancelled / no-show slot can be booked again.
     __table_args__ = (
-        UniqueConstraint('doctor_id', 'appointment_date', 'appointment_time', name='uix_doctor_datetime'),
+        Index(
+            'uix_doctor_datetime_active',
+            'doctor_id', 'appointment_date', 'appointment_time',
+            unique=True,
+            postgresql_where=text("status NOT IN ('Cancelled', 'No-Show')"),
+            sqlite_where=text("status NOT IN ('Cancelled', 'No-Show')"),
+        ),
     )
     id = db.Column(db.Integer, primary_key=True)
     patient_id = db.Column(db.Integer, db.ForeignKey('patient.id'), nullable=False, index=True)

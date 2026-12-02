@@ -40,11 +40,28 @@ A role-based hospital management web application for handling patient registrati
 - View full personal history: appointments, treatments, and medical records
 
 
-## Default Login
+## Setup & Configuration
 
-- Admin: `jannu@gmail.com` / `admin123`
-- Doctors: `dr.rajeev@hospital.test` and `dr.priya@hospital.test` / `doctor123`
-- Patients: *None seeded by default*
+No credentials are hard-coded. Configure the app with environment variables:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `SECRET_KEY` | **Yes in production** | Signs sessions. The app refuses to start on a deployed host without it. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`. |
+| `DATABASE_URL` | Production | PostgreSQL URL. Falls back to local SQLite (`instance/hmdbms.sql`). |
+| `ADMIN_EMAIL` | No | Email of the initial admin (default `jannu@gmail.com`). |
+| `ADMIN_PASSWORD` | No | Password for the initial admin. If unset, a random one is generated and printed once. An existing admin's password is never changed. |
+| `SETUP_TOKEN` | Only for first deploy | Enables `/setup-db?token=<SETUP_TOKEN>` on hosts without a shell (e.g. Vercel). Remove it after setup; the route returns 404 when it is unset. |
+
+**Local development**
+
+```bash
+pip install -r requirements.txt
+python db_init.py        # create tables, roles, admin, departments
+python seed_minimal.py   # optional demo doctors + availability
+python app.py
+```
+
+Demo doctors created by `seed_minimal.py` use the password `doctor123`. They are for local use only; do not run the seeder against a production database.
 
 ## Premium Responsive Experience
 

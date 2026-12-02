@@ -35,8 +35,9 @@ from models import (
 def create_tables():
     # function to create tables
     print("Creating database tables...")
+    from bootstrap import ensure_schema
     with app.app_context():
-        db.create_all()
+        ensure_schema()
         print("Tables created!")
 
 
@@ -64,57 +65,16 @@ def create_roles():
 
 
 def create_admin():
-    """Create predefined admin user"""
+    """Create predefined admin user from ADMIN_EMAIL / ADMIN_PASSWORD (random password if unset)"""
+    from bootstrap import ensure_admin
     print("\n🔐 Creating admin user...")
     with app.app_context():
-        admin_email = 'jannu@gmail.com'
-        admin_user = User.query.filter_by(email=admin_email).first()
-        admin_role = Role.query.filter_by(name='Admin').first()
-        
-        if not admin_user:
-            admin_password = generate_password_hash('admin123')
-            admin_user = User(
-                email=admin_email,
-                password=admin_password,
-                first_name='Admin',
-                last_name='User',
-                phone='9999999999',
-                address='Hospital Address',
-                is_active=True
-            )
-            admin_user.roles.append(admin_role)
-            db.session.add(admin_user)
-            db.session.flush()
-            
-            # Create admin profile
-            admin_profile = Admin(
-                user_id=admin_user.id,
-                is_super_admin=True,
-                last_login=datetime.utcnow()
-            )
-            db.session.add(admin_profile)
-            print(f"  ✓ Created admin user: {admin_email}")
+        email, generated = ensure_admin()
+        print("Admin email: " + email)
+        if generated:
+            print("Generated admin password (shown once, change it after login): " + generated)
         else:
-            print(f"  ℹ Admin user already exists: {admin_email}")
-            if admin_role not in admin_user.roles:
-                admin_user.roles.append(admin_role)
-                print(f"  ✓ Added Admin role to existing user")
-            
-            # Ensure Admin profile exists
-            admin_profile = Admin.query.filter_by(user_id=admin_user.id).first()
-            if not admin_profile:
-                admin_profile = Admin(
-                    user_id=admin_user.id,
-                    is_super_admin=True,
-                    last_login=datetime.utcnow()
-                )
-                db.session.add(admin_profile)
-                print(f"  ✓ Created missing admin profile for existing user")
-        
-        db.session.commit()
-        print("Admin user created!")
-        print("Email: " + admin_email)
-        print("Password: admin123")
+            print("Admin password: unchanged / taken from ADMIN_PASSWORD")
 
 
 def seed_departments():
@@ -240,9 +200,6 @@ def main():
         print_database_summary()
         
         print("\n✅ Database initialization completed successfully!")
-        print("\n🔐 Predefined Credentials:")
-        print("   Admin Email: jannu@gmail.com")
-        print("   Admin Password: admin123")
         print("\n")
         
     except Exception as e:

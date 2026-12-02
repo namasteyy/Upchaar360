@@ -649,6 +649,8 @@ flowchart LR
 | 11 | No automated tests | repo | Regressions | pytest suite for booking, transitions, permissions |
 | 12 | Compiled `__pycache__`, `.DS_Store`, and a SQL dump in `instance/` are committed | repo root | Noise; possible data leakage | `.gitignore` them and remove from git |
 
+> **Update:** items 1–6 and 12 are fixed, and item 11 is started with `tests/test_security_fixes.py`. Item 6 is fixed by blocking deletion of anyone with appointments or medical records (they must be deactivated instead). Items 7–10 remain.
+
 ### 15.3 Phased Roadmap
 
 | Phase | Duration | Scope | Outcome |
