@@ -31,8 +31,12 @@ class Config:
 
     # Use Vercel DATABASE_URL if available, otherwise fallback to local SQLite
     database_url = os.environ.get('DATABASE_URL')
+    # Name the driver explicitly: SQLAlchemy 2.1 defaults "postgresql://" to psycopg 3,
+    # but this project installs psycopg2 (psycopg2-binary in requirements.txt).
     if database_url and database_url.startswith("postgres://"):
-        database_url = database_url.replace("postgres://", "postgresql://", 1)
+        database_url = database_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif database_url and database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
     SQLALCHEMY_DATABASE_URI = database_url or 'sqlite:///hmdbms.sql'
 

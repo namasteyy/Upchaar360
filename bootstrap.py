@@ -231,3 +231,24 @@ def bootstrap_all():
     seed_departments()
     seed_catalogs()
     return email, generated
+
+
+def auto_upgrade(app):
+    """Bring an existing database up to date when the app starts (e.g. after a Vercel deploy).
+
+    Additive only: creates missing tables and columns, adds new roles and seeds empty catalogues.
+    It never creates or changes the admin account. Disable with AUTO_MIGRATE=0.
+    """
+    import logging
+    if os.environ.get('AUTO_MIGRATE', '1') == '0' or app.config.get('TESTING'):
+        return
+    with app.app_context():
+        try:
+            ensure_schema()
+            ensure_roles()
+            seed_departments()
+            seed_catalogs()
+        except Exception:
+            # Another instance may be upgrading at the same moment; never block startup on this.
+            db.session.rollback()
+            logging.getLogger(__name__).exception('Automatic database upgrade failed; run /setup-db or db_init.py')

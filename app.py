@@ -47,6 +47,10 @@ app.register_blueprint(api_bp)
 from modules import register_modules
 register_modules(app, csrf)
 
+# Upgrade the database schema on startup (additive only; see bootstrap.auto_upgrade)
+from bootstrap import auto_upgrade
+auto_upgrade(app)
+
 
 @app.context_processor
 def inject_globals():
